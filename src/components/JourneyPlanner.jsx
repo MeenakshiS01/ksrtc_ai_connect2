@@ -1,0 +1,1589 @@
+import React, { useState, useEffect, useRef } from "react";
+import { Search, MapPin, Calendar, Users, ShieldAlert, Award, Clock } from "lucide-react";
+import { DEPOT_LIST } from "../data/depots";
+import { FLEET_TYPES } from "../data/fleet";
+import { useTranslation } from "../i18n";
+import KSRTCMap from "./KSRTCMap";
+import { useDirectionsRoute } from "../hooks/useDirectionsRoute";
+
+const calculateDistanceKm = (o, d) => {
+  if (!o || !d) return 0;
+  const rad = Math.PI / 180;
+  const lat1 = o.lat * rad;
+  const lat2 = d.lat * rad;
+  const dLat = (d.lat - o.lat) * rad;
+  const dLng = (d.lng - o.lng) * rad;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const straightLineD = 6371 * c;
+  return parseFloat((straightLineD * 1.3).toFixed(1));
+};
+
+const generateRouteWaypoints = (origin, dest) => {
+  if (!origin || !dest) return [];
+  const minLat = Math.min(origin.lat, dest.lat);
+  const maxLat = Math.max(origin.lat, dest.lat);
+  const minLng = Math.min(origin.lng, dest.lng);
+  const maxLng = Math.max(origin.lng, dest.lng);
+
+  // Filter 3 depots roughly in between
+  const midDepots = DEPOT_LIST.filter(
+    (d) =>
+      d.id !== origin.id &&
+      d.id !== dest.id &&
+      d.lat >= minLat - 0.1 &&
+      d.lat <= maxLat + 0.1 &&
+      d.lng >= minLng - 0.1 &&
+      d.lng <= maxLng + 0.1
+  )
+    .slice(0, 3)
+    .sort((a, b) => {
+      return Math.abs(a.lat - origin.lat) - Math.abs(b.lat - origin.lat);
+    });
+
+  return [origin, ...midDepots, dest];
+};
+
+const RESTAURANT_PARTNERS = [
+  { name: "Aryaas Veg Restaurant", cuisine: "Pure Vegetarian South Indian", lat: 9.9816, lng: 76.2998 },
+  { name: "Thali Junction", cuisine: "Kerala Thali & Snacks", lat: 10.0140, lng: 76.3100 },
+  { name: "Munnar Spice Café", cuisine: "Tea & Local Delights", lat: 10.0894, lng: 77.0595 },
+  { name: "Cochin Express", cuisine: "Express South Indian Meals", lat: 9.9312, lng: 76.2673 },
+  { name: "Malabar Tiffin", cuisine: "North Kerala Cuisine", lat: 11.2588, lng: 75.7804 }
+];
+
+export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, setLiveTrackingBus, theme: appTheme }) {
+  const { t, lang } = useTranslation();
+  const localizedName = (item) => {
+    if (!item) return "";
+    if (lang === "ML") return item.nameMl || item.name;
+    if (lang === "HI") return item.nameHi || item.name;
+    if (lang === "TA") return item.nameTa || item.name;
+    if (lang === "BN") return item.nameBn || item.name;
+    return item.name;
+  };
+  const [theme, setTheme] = useState(() =>
+    appTheme ? appTheme : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+  );
+
+  useEffect(() => {
+    if (appTheme) {
+      setTheme(appTheme);
+      return;
+    }
+
+    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = (e) => setTheme(e.matches ? "dark" : "light");
+    if (mediaQuery.addEventListener) {
+      mediaQuery.addEventListener("change", handleChange);
+    } else {
+      mediaQuery.addListener(handleChange);
+    }
+    return () => {
+      if (mediaQuery.removeEventListener) {
+        mediaQuery.removeEventListener("change", handleChange);
+      } else {
+        mediaQuery.removeListener(handleChange);
+      }
+    };
+  }, [appTheme]);
+
+  const [originText, setOriginText] = useState("");
+  const [destText, setDestText] = useState("");
+  const [origin, setOrigin] = useState(null);
+  const [destination, setDestination] = useState(null);
+  const [showOriginSuggestions, setShowOriginSuggestions] = useState(false);
+  const [showDestSuggestions, setShowDestSuggestions] = useState(false);
+  const [searchDate, setSearchDate] = useState(() => {
+    const today = new Date();
+    return today.toISOString().split("T")[0];
+  });
+
+  const [userLocation, setUserLocation] = useState(null);
+  const [nearbyDepots, setNearbyDepots] = useState([]);
+  const [nearbyRestaurants, setNearbyRestaurants] = useState([]);
+  const [locationStatus, setLocationStatus] = useState("detecting");
+
+  useEffect(() => {
+    const loadNearby = (coords) => {
+      const sortedDepots = [...DEPOT_LIST]
+        .map((d) => ({ ...d, distanceKm: calculateDistanceKm(coords, d) }))
+        .sort((a, b) => a.distanceKm - b.distanceKm)
+        .slice(0, 3);
+
+      const sortedRestaurants = [...RESTAURANT_PARTNERS]
+        .map((r) => ({ ...r, distanceKm: calculateDistanceKm(coords, r) }))
+        .sort((a, b) => a.distanceKm - b.distanceKm)
+        .slice(0, 3);
+
+      setNearbyDepots(sortedDepots);
+      setNearbyRestaurants(sortedRestaurants);
+    };
+
+    const handleLocationSuccess = (pos) => {
+      const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      setUserLocation(coords);
+      setLocationStatus("ready");
+      loadNearby(coords);
+    };
+
+    const handleLocationError = () => {
+      const fallback = { lat: 9.9816, lng: 76.2998 };
+      setUserLocation(fallback);
+      setLocationStatus("fallback");
+      loadNearby(fallback);
+    };
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(handleLocationSuccess, handleLocationError, { timeout: 8000 });
+    } else {
+      handleLocationError();
+    }
+  }, []);
+
+  const [buses, setBuses] = useState([]);
+  const [searched, setSearched] = useState(false);
+  const [selectedBus, setSelectedBus] = useState(null);
+  const [selectedSeats, setSelectedSeats] = useState([]);
+  const [passengerCount, setPassengerCount] = useState(1);
+  const [passengerCountInput, setPassengerCountInput] = useState("1");
+  const [searchTrigger, setSearchTrigger] = useState(0);
+  const [bookingStep, setBookingStep] = useState("search"); // search -> seats -> details -> ticket
+  const [holdTime, setHoldTime] = useState(300); // 5 minutes timer
+
+  useEffect(() => {
+    if (passengerCountInput === "") return;
+    const value = parseInt(passengerCountInput, 10);
+    if (!Number.isNaN(value)) {
+      setPassengerCount(Math.max(1, Math.min(6, value)));
+    }
+  }, [passengerCountInput]);
+
+  useEffect(() => {
+    setPassengerCountInput(String(passengerCount));
+  }, [passengerCount]);
+
+  const [passengerName, setPassengerName] = useState("");
+  const [passengerAge, setPassengerAge] = useState("");
+  const [passengerGender, setPassengerGender] = useState("Male");
+  const [concessionType, setConcessionType] = useState("None"); // None, School (75%), College (50%), BPL (100%)
+  const [generatedTicket, setGeneratedTicket] = useState(null);
+  const [passengerDisabled, setPassengerDisabled] = useState(false);
+  const [showWaitlistModal, setShowWaitlistModal] = useState(false);
+  const [waitlistedBus, setWaitlistedBus] = useState(null);
+  
+  const [swapRotation, setSwapRotation] = useState(0);
+  const [selectedBusType, setSelectedBusType] = useState("All");
+  const [savedRoutes, setSavedRoutes] = useState([
+    { id: 1, origin: { id: "tvm_central", name: "Trivandrum Central", nameMl: "തിരുവനന്തപുരം", lat: 8.4831, lng: 76.9515 }, destination: { id: "ernakulam", name: "Ernakulam", nameMl: "എറണാകുളം", lat: 9.9816, lng: 76.2998 } },
+    { id: 2, origin: { id: "ernakulam", name: "Ernakulam", nameMl: "എറണാകുളം", lat: 9.9816, lng: 76.2998 }, destination: { id: "kozhikode", name: "Kozhikode", nameMl: "കോഴിക്കോട്", lat: 11.2588, lng: 75.7804 } }
+  ]);
+
+  const handleSwap = () => {
+    setSwapRotation(prev => prev + 180);
+    const tempText = originText;
+    setOriginText(destText);
+    setDestText(tempText);
+
+    const tempDepot = origin;
+    setOrigin(destination);
+    setDestination(tempDepot);
+
+    if (navigator.vibrate) {
+      navigator.vibrate(50);
+    }
+  };
+
+  const timerRef = useRef(null);
+
+  // Directions service hook
+  const { routePolyline, distanceKm, durationMin, waypoints } = useDirectionsRoute(origin, destination);
+
+  // Auto-complete suggestion lists
+  const originSuggestions = DEPOT_LIST.filter(d => 
+    d.name.toLowerCase().includes(originText.toLowerCase()) ||
+    d.nameMl.includes(originText)
+  ).slice(0, 5);
+
+  const destSuggestions = DEPOT_LIST.filter(d => 
+    d.name.toLowerCase().includes(destText.toLowerCase()) ||
+    d.nameMl.includes(destText)
+  ).slice(0, 5);
+
+  // Determine Peak / Normal / Off-peak pricing multiplier
+  // Off-peak: Tue/Wed/Thu (0.85x), Peak: Fri/Sat/Sun (1.20x), Normal: Mon (1.00x)
+  const getFareMultiplier = (dateStr) => {
+    const day = new Date(dateStr).getDay();
+    if (day === 2 || day === 3 || day === 4) return { multiplier: 0.85, label: "🟢 Off-Peak (-15%)", color: "text-green-500", type: "Off-Peak" };
+    if (day === 5 || day === 6 || day === 0) return { multiplier: 1.20, label: "🔴 Peak (+20%)", color: "text-red-500", type: "Peak" };
+    return { multiplier: 1.00, label: "🟡 Normal", color: "text-yellow-500", type: "Normal" };
+  };
+
+  const farePolicy = getFareMultiplier(searchDate);
+
+  const handleSearch = (e) => {
+    e.preventDefault();
+    if (!origin || !destination) return;
+
+    const distance = calculateDistanceKm(origin, destination);
+
+    // Filter fleet types into matching simulated buses
+    const availableBuses = FLEET_TYPES.map((fleet, idx) => {
+      const speed = (fleet.speedMin + fleet.speedMax) / 2;
+      const durationHours = distance / speed;
+      
+      const baseFare = fleet.isFlat ? fleet.flatFare : distance * fleet.ratePerKm;
+      const flexiFare = fleet.isFlat ? fleet.flatFare : baseFare * farePolicy.multiplier;
+      const totalFare = flexiFare * 1.05; // 5% Cess
+
+      // Generate random departure time
+      const hr = 6 + (idx * 2) % 17;
+      const min = (idx * 15) % 60;
+      const depTime = `${hr.toString().padStart(2, '0')}:${min.toString().padStart(2, '0')}`;
+      
+      const arrHr = (hr + Math.floor(durationHours)) % 24;
+      const arrMin = (min + Math.round((durationHours % 1) * 60)) % 60;
+      const arrTime = `${arrHr.toString().padStart(2, '0')}:${arrMin.toString().padStart(2, '0')}`;
+
+      const seatsAvailable = idx === 1 ? 0 : Math.floor(Math.random() * 15) + 5;
+      const isSurge = seatsAvailable > 0 && seatsAvailable < 8;
+      const finalFare = isSurge ? totalFare * 1.15 : totalFare;
+
+      return {
+        id: `bus-${fleet.id}-${idx}`,
+        fleet,
+        depTime,
+        arrTime,
+        fare: Math.round(finalFare),
+        baseFare: Math.round(baseFare),
+        duration: Math.round(durationHours * 60),
+        seatsAvailable,
+        isSurge,
+        co2Saved: parseFloat((distance * 0.12).toFixed(1)),
+        waypoints: generateRouteWaypoints(origin, destination)
+      };
+    });
+
+    setBuses(availableBuses);
+    setSearched(true);
+    setBookingStep("search");
+  };
+
+  useEffect(() => {
+    const prefill = localStorage.getItem("ksrtc_nlp_prefill");
+    if (prefill) {
+      try {
+        const { origin: prefOrigin, destination: prefDest, autoSearch } = JSON.parse(prefill);
+        const matchedOrigin = DEPOT_LIST.find(d => d.name === prefOrigin || d.nameMl === prefOrigin);
+        const matchedDest = DEPOT_LIST.find(d => d.name === prefDest || d.nameMl === prefDest);
+        
+        if (matchedOrigin && matchedDest) {
+          setOrigin(matchedOrigin);
+          setOriginText(matchedOrigin.name);
+          setDestination(matchedDest);
+          setDestText(matchedDest.name);
+          localStorage.removeItem("ksrtc_nlp_prefill");
+          
+          if (autoSearch) {
+            setTimeout(() => {
+              setSearchTrigger(prev => prev + 1);
+            }, 150);
+          }
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (searchTrigger > 0 && origin && destination) {
+      const mockEvent = { preventDefault: () => {} };
+      handleSearch(mockEvent);
+    }
+  }, [searchTrigger]);
+
+  // Seat Hold Timer logic
+  useEffect(() => {
+    if (bookingStep === "seats") {
+      setHoldTime(300);
+      timerRef.current = setInterval(() => {
+        setHoldTime((prev) => {
+          if (prev <= 1) {
+            clearInterval(timerRef.current);
+            alert("Seat hold time expired! Please select seats again.");
+            setBookingStep("search");
+            setSelectedSeats([]);
+            return 300;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    } else {
+      if (timerRef.current) clearInterval(timerRef.current);
+    }
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [bookingStep]);
+
+  const selectBus = (bus) => {
+    setSelectedBus(bus);
+    setSelectedSeats([]);
+    setBookingStep("seats");
+  };
+
+  const handleSeatClick = (seatNo) => {
+    if (selectedSeats.includes(seatNo)) {
+      setSelectedSeats(selectedSeats.filter(s => s !== seatNo));
+    } else {
+      if (selectedSeats.length >= passengerCount) {
+        alert(`You can only select ${passengerCount} seat${passengerCount > 1 ? "s" : ""} for this booking.`);
+        return;
+      }
+      setSelectedSeats([...selectedSeats, seatNo]);
+    }
+  };
+
+  const handleConfirmSeats = () => {
+    if (selectedSeats.length === 0) return;
+    setBookingStep("details");
+  };
+
+  const handleBookSubmit = (e) => {
+    e.preventDefault();
+    if (!passengerName || !passengerAge) return;
+
+    // Respect seat reservations rules
+    const ladiesSeats = [5, 6, 9, 10, 13, 14];
+    const gentsSeats = [17, 18, 21, 22, 25, 26];
+    const disabledSeats = [1, 2];
+
+    const invalidLadiesSeats = selectedSeats.filter(s => ladiesSeats.includes(s));
+    const invalidGentsSeats = selectedSeats.filter(s => gentsSeats.includes(s));
+    const invalidDisabledSeats = selectedSeats.filter(s => disabledSeats.includes(s));
+
+    if (invalidLadiesSeats.length > 0 && passengerGender !== "Female") {
+      alert(`Seat(s) ${invalidLadiesSeats.join(", ")} are reserved for female passengers only.`);
+      return;
+    }
+
+    if (invalidGentsSeats.length > 0 && passengerGender !== "Male") {
+      alert(`Seat(s) ${invalidGentsSeats.join(", ")} are reserved for male passengers only.`);
+      return;
+    }
+
+    if (invalidDisabledSeats.length > 0 && !passengerDisabled) {
+      alert(`Seat(s) ${invalidDisabledSeats.join(", ")} are reserved for passengers with physical disabilities (♿) only.`);
+      return;
+    }
+
+    // Validate and apply digital student concession logic
+    let concessionRate = 0;
+    if (concessionType === "School") {
+      if (selectedBus.fleet.id !== "ordinary") {
+        alert("School concession (75% discount) is only applicable on Ordinary buses.");
+        return;
+      }
+      concessionRate = 0.75;
+    } else if (concessionType === "College") {
+      if (selectedBus.fleet.id !== "ordinary" && selectedBus.fleet.id !== "fast_passenger") {
+        alert("College concession (50% discount) is only applicable on Ordinary and Fast Passenger buses.");
+        return;
+      }
+      concessionRate = 0.50;
+    } else if (concessionType === "BPL") {
+      if (selectedBus.fleet.id !== "ordinary") {
+        alert("BPL concession (100% waiver) is only applicable on Ordinary buses.");
+        return;
+      }
+      concessionRate = 1.00;
+    }
+
+    const baseCost = selectedBus.fare * selectedSeats.length;
+    const discountedCost = baseCost * (1 - concessionRate);
+    const finalAmount = Math.round(discountedCost);
+
+    const pnr = "KL" + Math.floor(10000000 + Math.random() * 90000000);
+    
+    // Construct ticket object
+    const ticketObj = {
+      pnr,
+      origin: origin.name,
+      originMl: origin.nameMl,
+      destination: destination.name,
+      destinationMl: destination.nameMl,
+      busName: selectedBus.fleet.name,
+      busId: selectedBus.id,
+      seats: selectedSeats.join(", "),
+      passengerCount,
+      passenger: passengerName,
+      age: passengerAge,
+      gender: passengerGender,
+      fare: finalAmount,
+      date: searchDate,
+      time: selectedBus.depTime,
+      waypoints: selectedBus.waypoints || [],
+      speed: (selectedBus.fleet.speedMin + selectedBus.fleet.speedMax) / 2,
+      co2Saved: parseFloat((selectedBus.co2Saved * selectedSeats.length).toFixed(1))
+    };
+
+    // Save ticket into bookings storage
+    const bookings = JSON.parse(localStorage.getItem("ksrtc_bookings") || "[]");
+    bookings.unshift(ticketObj);
+    localStorage.setItem("ksrtc_bookings", JSON.stringify(bookings));
+
+    // Also add to Admin Manifest Log
+    const manifest = JSON.parse(localStorage.getItem("ksrtc_manifest") || "[]");
+    manifest.unshift({
+      pnr,
+      route: `${origin.name} → ${destination.name}`,
+      bus: selectedBus.fleet.name,
+      seats: selectedSeats.join(", "),
+      passenger: passengerName,
+      fare: finalAmount,
+      timestamp: new Date().toLocaleString()
+    });
+    localStorage.setItem("ksrtc_manifest", JSON.stringify(manifest));
+
+    // Trigger haptic feedback vibration
+    if (navigator.vibrate) {
+      navigator.vibrate([100, 50, 100]);
+    }
+
+    setGeneratedTicket(ticketObj);
+    onBookTicket && onBookTicket(ticketObj);
+    setBookingStep("ticket");
+  };
+
+  const handleJoinWaitlistClick = (bus) => {
+    setWaitlistedBus(bus);
+    setShowWaitlistModal(true);
+  };
+
+  const handleConfirmWaitlist = (e) => {
+    e.preventDefault();
+    const waitlistName = e.target.waitlistName.value;
+    const waitlistPhone = e.target.waitlistPhone.value;
+
+    if (!waitlistName || !waitlistPhone) return;
+
+    const waitlistEntry = {
+      id: "WL" + Math.floor(100000 + Math.random() * 900000),
+      busId: waitlistedBus.id,
+      busName: waitlistedBus.fleet.name,
+      depTime: waitlistedBus.depTime,
+      origin: origin.name,
+      destination: destination.name,
+      date: searchDate,
+      name: waitlistName,
+      phone: waitlistPhone,
+      timestamp: new Date().toLocaleString()
+    };
+
+    const waitlists = JSON.parse(localStorage.getItem("ksrtc_waitlists") || "[]");
+    waitlists.unshift(waitlistEntry);
+    localStorage.setItem("ksrtc_waitlists", JSON.stringify(waitlists));
+
+    const manifest = JSON.parse(localStorage.getItem("ksrtc_manifest") || "[]");
+    manifest.unshift({
+      pnr: waitlistEntry.id,
+      route: `${origin.name} → ${destination.name} (WAITLIST)`,
+      bus: waitlistedBus.fleet.name,
+      seats: "WL-PENDING",
+      passenger: waitlistName,
+      fare: 0,
+      timestamp: new Date().toLocaleString()
+    });
+    localStorage.setItem("ksrtc_manifest", JSON.stringify(manifest));
+
+    alert(`Success! You have joined the Waitlist for ${waitlistedBus.fleet.name}. Waitlist ID: ${waitlistEntry.id}. You will be notified of any cancellations.`);
+    setShowWaitlistModal(false);
+    setWaitlistedBus(null);
+  };
+
+  const getQRDataUrl = (pnr) => {
+    // Generate SVG QR representation directly in React
+    return `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=PNR:${pnr}`;
+  };
+
+  return (
+    <div style={{ padding: "16px", overflowY: "auto", flex: 1, paddingBottom: "max(16px, env(safe-area-inset-bottom))" }} className="elephant-watermark-container">
+      {bookingStep === "search" && (
+        <>
+          {/* Greeting Section */}
+          <div style={{ padding: "8px 4px 16px 4px" }}>
+            <div style={{ fontSize: "12px", fontFamily: "var(--font-body)", fontWeight: 500, letterSpacing: "0.12em", color: "var(--text-muted)" }}>
+              KERALA STATE TRANSPORT
+            </div>
+            <div className="display-title" style={{ marginTop: "4px" }}>
+              {lang === "ML" ? "എവിടെ പോകണം?" : "Where to?"}
+            </div>
+          </div>
+
+          {/* Centered Kerala elephant watermark behind search card */}
+          <div style={{ position: "relative" }}>
+            <svg viewBox="0 0 100 100" className="elephant-watermark" style={{
+              position: "absolute",
+              top: "50%",
+              left: "50%",
+              transform: "translate(-50%, -50%)",
+              width: "240px",
+              height: "240px",
+              opacity: 0.02,
+              pointerEvents: "none"
+            }}>
+              <path d="M70,50 C75,45 80,48 85,52 C88,54 90,60 88,65 C85,72 80,75 75,70 C72,68 70,60 70,50 Z M40,60 C35,65 25,65 20,55 C18,50 15,35 25,25 C35,15 50,20 55,30 C58,35 60,45 55,52 C50,60 45,58 40,60 Z M15,40 C10,40 5,45 5,50 C5,58 10,60 12,58 C14,56 16,42 15,40 Z" fill="currentColor" />
+            </svg>
+
+            {/* Main search panel */}
+            <div className="ksrtc-card card-level-3" style={{ position: "relative", zIndex: 5 }}>
+              <h2 className="section-title" style={{ marginBottom: "16px" }}>{t("book_ticket")}</h2>
+              
+              <form onSubmit={handleSearch} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                {/* FROM input */}
+                <div style={{ position: "relative" }}>
+                  <label style={{ fontSize: "11px", color: "var(--text-muted)" }}>{t("origin")}</label>
+                  <div style={{ display: "flex", alignItems: "center", border: "0.5px solid var(--border)", borderRadius: "var(--radius-md)", padding: "0 12px", height: "52px", backgroundColor: "var(--surface-2)" }}>
+                    <MapPin size={16} color="var(--ksrtc-red)" style={{ marginRight: "8px" }} />
+                    <input
+                      type="text"
+                      placeholder={t("search_origin_depot")}
+                      value={originText}
+                      onChange={(e) => {
+                        setOriginText(e.target.value);
+                        setShowOriginSuggestions(true);
+                      }}
+                      onFocus={() => setShowOriginSuggestions(true)}
+                      style={{ background: "none", border: "none", color: "var(--text-primary)", outline: "none", width: "100%", fontSize: "14px", height: "100%", padding: 0 }}
+                    />
+                  </div>
+                  {showOriginSuggestions && originSuggestions.length > 0 && (
+                    <div className="card-level-2" style={{ position: "absolute", width: "100%", zIndex: 50, marginTop: "4px", maxHeight: "150px", overflowY: "auto" }}>
+                      {originSuggestions.map((d) => (
+                        <div
+                          key={d.id}
+                          onClick={() => {
+                            setOrigin(d);
+                            setOriginText(d.name);
+                            setShowOriginSuggestions(false);
+                          }}
+                          style={{ padding: "10px 12px", cursor: "pointer", borderBottom: "0.5px solid var(--border-muted)", fontSize: "13px" }}
+                        >
+                          {d.name}{lang !== "EN" && (
+                            <span style={{ fontSize: "10px", color: "var(--text-muted)" }}> ({lang === "ML" ? (d.nameMl || d.name) : lang === "HI" ? (d.nameHi || d.name) : lang === "TA" ? (d.nameTa || d.name) : lang === "BN" ? (d.nameBn || d.name) : d.name})</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Swap Row */}
+                <div style={{ position: "relative", height: "8px", margin: "12px 0", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <div style={{ width: "100%", borderTop: "1.5px dotted var(--border)", opacity: 0.6 }} />
+                  <button
+                    type="button"
+                    onClick={handleSwap}
+                    className="btn-icon"
+                    style={{
+                      position: "absolute",
+                      width: "40px",
+                      height: "40px",
+                      borderRadius: "50%",
+                      transform: `rotate(${swapRotation}deg)`,
+                      transition: "transform 250ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+                      backgroundColor: "var(--surface-1)",
+                      border: "0.5px solid var(--border)",
+                      color: "var(--text-secondary)",
+                      zIndex: 10
+                    }}
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M7 16V4M7 4L3 8M7 4L11 8M17 8v12M17 20l-4-4M17 20l4-4" />
+                    </svg>
+                  </button>
+                </div>
+
+                {/* TO input */}
+                <div style={{ position: "relative" }}>
+                  <label style={{ fontSize: "11px", color: "var(--text-muted)" }}>{t("destination")}</label>
+                  <div style={{ display: "flex", alignItems: "center", border: "0.5px solid var(--border)", borderRadius: "var(--radius-md)", padding: "0 12px", height: "52px", backgroundColor: "var(--surface-2)" }}>
+                    <MapPin size={16} color="var(--ksrtc-red)" style={{ marginRight: "8px" }} />
+                    <input
+                      type="text"
+                      placeholder={t("search_destination")}
+                      value={destText}
+                      onChange={(e) => {
+                        setDestText(e.target.value);
+                        setShowDestSuggestions(true);
+                      }}
+                      onFocus={() => setShowDestSuggestions(true)}
+                      style={{ background: "none", border: "none", color: "var(--text-primary)", outline: "none", width: "100%", fontSize: "14px", height: "100%", padding: 0 }}
+                    />
+                  </div>
+                  {showDestSuggestions && destSuggestions.length > 0 && (
+                    <div className="card-level-2" style={{ position: "absolute", width: "100%", zIndex: 50, marginTop: "4px", maxHeight: "150px", overflowY: "auto" }}>
+                      {destSuggestions.map((d) => (
+                        <div
+                          key={d.id}
+                          onClick={() => {
+                            setDestination(d);
+                            setDestText(d.name);
+                            setShowDestSuggestions(false);
+                          }}
+                          style={{ padding: "10px 12px", cursor: "pointer", borderBottom: "0.5px solid var(--border-muted)", fontSize: "13px" }}
+                        >
+                          {d.name}{lang !== "EN" && (
+                            <span style={{ fontSize: "10px", color: "var(--text-muted)" }}> ({lang === "ML" ? (d.nameMl || d.name) : lang === "HI" ? (d.nameHi || d.name) : lang === "TA" ? (d.nameTa || d.name) : lang === "BN" ? (d.nameBn || d.name) : d.name})</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Date + Passenger row */}
+                <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
+                  <div style={{ flex: 1, display: "flex", alignItems: "center", border: "0.5px solid var(--border-muted)", borderRadius: "var(--radius-pill)", padding: "0 12px", height: "36px" }}>
+                    <Calendar size={14} style={{ marginRight: "6px", color: "var(--ksrtc-red)" }} />
+                    <input
+                      type="date"
+                      value={searchDate}
+                      min={new Date().toISOString().split("T")[0]}
+                      onChange={(e) => setSearchDate(e.target.value)}
+                      style={{ background: "none", border: "none", color: "var(--text-primary)", outline: "none", width: "100%", fontSize: "12px", height: "100%", padding: 0 }}
+                    />
+                  </div>
+                  <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "space-between", border: "0.5px solid var(--border-muted)", borderRadius: "var(--radius-pill)", padding: "0 6px", height: "36px", gap: "4px" }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = Math.max(1, passengerCount - 1);
+                        setPassengerCount(next);
+                        setPassengerCountInput(String(next));
+                      }}
+                      aria-label="Decrease passenger count"
+                      style={{ width: "26px", height: "26px", borderRadius: "50%", border: "1px solid var(--border-muted)", background: "none", color: "var(--text-primary)", cursor: "pointer", fontSize: "14px", padding: 0 }}
+                    >
+                      -
+                    </button>
+                    <div style={{ display: "flex", alignItems: "center", gap: "3px", fontSize: "11px", color: "var(--text-secondary)", whiteSpace: "nowrap", flex: 1, justifyContent: "center" }}>
+                      <Users size={12} color="var(--ksrtc-red)" />
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        value={passengerCountInput}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (/^\d*$/.test(raw)) {
+                            setPassengerCountInput(raw);
+                          }
+                        }}
+                        onBlur={() => {
+                          if (!passengerCountInput) {
+                            setPassengerCountInput(String(passengerCount));
+                            return;
+                          }
+                          const value = Math.max(1, Math.min(6, Number(passengerCountInput)));
+                          setPassengerCount(value);
+                          setPassengerCountInput(String(value));
+                        }}
+                        style={{ width: "28px", textAlign: "center", border: "none", background: "none", color: "var(--text-secondary)", fontSize: "11px", outline: "none", padding: "0 2px" }}
+                        aria-label="Passenger count"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = Math.min(6, passengerCount + 1);
+                        setPassengerCount(next);
+                        setPassengerCountInput(String(next));
+                      }}
+                      aria-label="Increase passenger count"
+                      style={{ width: "26px", height: "26px", borderRadius: "50%", border: "1px solid var(--border-muted)", background: "none", color: "var(--text-primary)", cursor: "pointer", fontSize: "14px", padding: 0 }}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                {userLocation && (nearbyDepots.length > 0 || nearbyRestaurants.length > 0) && (
+                  <div style={{ marginTop: "12px", padding: "12px", border: "0.5px solid var(--border-muted)", borderRadius: "var(--radius-md)", backgroundColor: theme === "dark" ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "10px", gap: "8px", flexWrap: "wrap" }}>
+                      <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-primary)" }}>{t("nearby")}</div>
+                      <div style={{ fontSize: "10px", color: "var(--text-secondary)" }}>
+                        {locationStatus === "detecting" ? t("locating") : locationStatus === "fallback" ? t("default_location") : t("found")}
+                      </div>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "8px" }}>
+                      {nearbyDepots.length > 0 && (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                          {nearbyDepots.slice(0, 2).map((d) => (
+                            <div key={d.id} style={{ flex: "1 1 calc(50% - 3px)", minWidth: "110px", padding: "8px", borderRadius: "10px", backgroundColor: theme === "dark" ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.95)", border: "1px solid var(--border)" }}>
+                              <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{d.name.split(" ")[0]}</div>
+                              <div style={{ fontSize: "10px", color: "var(--text-secondary)" }}>{d.distanceKm.toFixed(1)} km</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {nearbyRestaurants.length > 0 && (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                          {nearbyRestaurants.slice(0, 2).map((r) => (
+                            <div key={r.name} style={{ flex: "1 1 calc(50% - 3px)", minWidth: "110px", padding: "8px", borderRadius: "10px", backgroundColor: theme === "dark" ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.95)", border: "1px solid var(--border)" }}>
+                              <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.name.split(" ")[0]}</div>
+                              <div style={{ fontSize: "10px", color: "var(--text-secondary)" }}>{r.distanceKm.toFixed(1)} km</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* FIND BUSES button */}
+                <button type="submit" className="btn-primary" style={{ marginTop: "16px" }}>
+                  <Search size={16} />
+                  {t("search_buses")}
+                </button>
+              </form>
+            </div>
+          </div>
+
+          {/* Saved Routes (below search card) */}
+          <div style={{ marginTop: "16px" }}>
+            <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "6px", fontWeight: 500, letterSpacing: "0.08em" }}>
+              {t("saved_routes")}
+            </div>
+            <div style={{ display: "flex", gap: "6px", overflowX: "auto", paddingBottom: "4px" }}>
+              {savedRoutes.map(route => (
+                <div
+                  key={route.id}
+                  className="btn-ghost-chip"
+                  style={{ display: "inline-flex", alignItems: "center", gap: "4px", paddingRight: "6px" }}
+                >
+                  <span
+                    onClick={() => {
+                      setOrigin(route.origin);
+                      setOriginText(route.origin.name);
+                      setDestination(route.destination);
+                      setDestText(route.destination.name);
+                    }}
+                    style={{ cursor: "pointer" }}
+                  >
+                    {route.origin.name.split(" ")[0]} &rarr; {route.destination.name.split(" ")[0]}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSavedRoutes(prev => prev.filter(r => r.id !== route.id))}
+                    style={{ background: "none", border: "none", color: "var(--ksrtc-red)", cursor: "pointer", fontSize: "14px", padding: "0 2px", display: "inline-flex", alignItems: "center" }}
+                  >
+                    &times;
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Live Fare Strip */}
+          <div style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            height: "40px",
+            padding: "0 20px",
+            borderTop: "0.5px solid var(--border)",
+            borderBottom: "0.5px solid var(--border)",
+            backgroundColor: "var(--surface-1)",
+            margin: "16px -16px 0 -16px"
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <span className="pulse-red-dot" style={{ display: "inline-block", width: "6px", height: "6px", backgroundColor: "var(--ksrtc-red)", borderRadius: "50%" }} />
+              <span style={{ fontSize: "13px", fontWeight: 500, color: "var(--text-secondary)" }}>
+                {farePolicy.type === "Peak" ? t("peak_demand") : farePolicy.type === "Off-Peak" ? t("off_peak_hours") : t("normal_demand")}
+              </span>
+            </div>
+            <span style={{
+              fontSize: "11px",
+              fontWeight: 600,
+              padding: "2px 8px",
+              borderRadius: "var(--radius-pill)",
+              backgroundColor: farePolicy.type === "Peak"
+                ? "rgba(198,40,40,0.12)"
+                : farePolicy.type === "Off-Peak"
+                  ? "rgba(48,209,88,0.10)"
+                  : "var(--surface-2)",
+              color: farePolicy.type === "Peak"
+                ? "var(--ksrtc-red)"
+                : farePolicy.type === "Off-Peak"
+                  ? "#30D158"
+                  : "var(--text-muted)"
+            }}>
+              {farePolicy.type === "Peak" ? t("peak_rate") : farePolicy.type === "Off-Peak" ? t("off_peak_rate") : t("base_fare")}
+            </span>
+          </div>
+
+          {/* Bus Results List */}
+          {searched && (
+            <div style={{ marginTop: "16px", display: "flex", flexDirection: "column", gap: "12px" }}>
+              <h3 className="section-title" style={{ fontSize: "14px", borderBottom: "0.5px solid var(--border)", paddingBottom: "6px" }}>{t("available_fleet_schedules")}</h3>
+              {buses.filter(bus => {
+                if (selectedBusType === "All") return true;
+                if (selectedBusType === "SWIFT") return bus.fleet.swift;
+                if (selectedBusType === "Sleeper") return bus.fleet.layout.toLowerCase().includes("sleeper") || bus.fleet.name.toLowerCase().includes("sleeper");
+                if (selectedBusType === "Super Fast") return bus.fleet.name.toLowerCase().includes("super fast") || bus.fleet.id.includes("super_fast");
+                if (selectedBusType === "Ordinary") return bus.fleet.id === "ordinary";
+                return true;
+              }).length === 0 ? (
+                <div style={{ textAlign: "center", color: "var(--text-muted)", padding: "20px" }}>{t("no_buses_active")}</div>
+              ) : (
+                buses.filter(bus => {
+                  if (selectedBusType === "All") return true;
+                  if (selectedBusType === "SWIFT") return bus.fleet.swift;
+                  if (selectedBusType === "Sleeper") return bus.fleet.layout.toLowerCase().includes("sleeper") || bus.fleet.name.toLowerCase().includes("sleeper");
+                  if (selectedBusType === "Super Fast") return bus.fleet.name.toLowerCase().includes("super fast") || bus.fleet.id.includes("super_fast");
+                  if (selectedBusType === "Ordinary") return bus.fleet.id === "ordinary";
+                  return true;
+                }).map((bus) => (
+                  <div
+                    key={bus.id}
+                    className="ksrtc-card card-level-1"
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "10px",
+                      borderLeft: bus.fleet.swift ? "3px solid #C62828" : "3px solid var(--border)",
+                      borderTopLeftRadius: 0,
+                      borderBottomLeftRadius: 0
+                    }}
+                  >
+                    {/* Row 1: Bus badge + Reg no */}
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <span style={{
+                        fontSize: "10px",
+                        fontWeight: 700,
+                        letterSpacing: "0.06em",
+                        padding: "2px 8px",
+                        borderRadius: "var(--radius-pill)",
+                        backgroundColor: bus.fleet.swift ? "rgba(198,40,40,0.10)" : "var(--surface-2)",
+                        color: bus.fleet.swift ? "#C62828" : "var(--text-muted)",
+                        border: bus.fleet.swift ? "0.5px solid rgba(198,40,40,0.3)" : "0.5px solid var(--border-muted)"
+                      }}>
+                        {bus.fleet.swift ? "✨ SWIFT " : ""}{bus.fleet.name.toUpperCase()}
+                      </span>
+                      <span className="font-mono" style={{ fontSize: "10px", color: "var(--text-muted)" }}>
+                        KL-15-SW-{Math.floor(1000 + Math.random() * 9000)}
+                      </span>
+                    </div>
+
+                    {/* Row 2: Route times */}
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <div style={{ textAlign: "left" }}>
+                        <div style={{ fontSize: "14px", fontWeight: 500, color: "var(--text-primary)" }}>{origin.name}</div>
+                        <div className="font-mono" style={{ fontSize: "12px", color: "var(--ksrtc-red)", marginTop: "2px" }}>{bus.depTime}</div>
+                      </div>
+
+                      <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", margin: "0 12px" }}>
+                        <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                          {Math.floor(bus.duration / 60)}h {bus.duration % 60}m
+                        </div>
+                        <div style={{ width: "100%", borderTop: "1px dashed var(--border-muted)", marginTop: "4px" }} />
+                      </div>
+
+                      <div style={{ textAlign: "right" }}>
+                        <div style={{ fontSize: "14px", fontWeight: 500, color: "var(--text-primary)" }}>{destination.name}</div>
+                        <div className="font-mono" style={{ fontSize: "12px", color: "var(--ksrtc-red)", marginTop: "2px" }}>{bus.arrTime}</div>
+                      </div>
+                    </div>
+
+                    {bus.isSurge && (
+                      <div style={{ backgroundColor: "rgba(198,40,40,0.06)", padding: "4px 8px", borderRadius: "4px", border: "0.5px solid rgba(198,40,40,0.15)", marginTop: "4px" }}>
+                        <marquee scrollamount="3" style={{ fontSize: "10px", color: "var(--ksrtc-red)", fontWeight: "bold", display: "block" }}>
+                          ⚠️ AI-Optimized Dynamic Pricing Active — Fares adjusted dynamically due to low seat count ({bus.seatsAvailable} remaining)
+                        </marquee>
+                      </div>
+                    )}
+
+                    {/* Row 3: Meta & booking */}
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "0.5px solid var(--border-muted)", paddingTop: "8px", marginTop: "4px" }}>
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        <span style={{ display: "inline-block", width: "6px", height: "6px", backgroundColor: bus.seatsAvailable === 0 ? "var(--ksrtc-red)" : "#30D158", borderRadius: "50%" }} />
+                        <span style={{ fontSize: "12px", color: bus.seatsAvailable === 0 ? "var(--ksrtc-red)" : "#30D158" }}>{bus.seatsAvailable === 0 ? "Full" : `${bus.seatsAvailable} seats`}</span>
+                        
+                        <span style={{
+                          fontSize: "10px",
+                          padding: "1px 6px",
+                          borderRadius: "4px",
+                          backgroundColor: farePolicy.type === "Peak"
+                            ? "rgba(198,40,40,0.10)"
+                            : farePolicy.type === "Off-Peak"
+                              ? "rgba(48,209,88,0.10)"
+                              : "var(--surface-2)",
+                          color: farePolicy.type === "Peak"
+                            ? "#C62828"
+                            : farePolicy.type === "Off-Peak"
+                              ? "#30D158"
+                              : "var(--text-muted)"
+                        }}>
+                          {farePolicy.type}
+                        </span>
+
+                        <span style={{
+                          fontSize: "10px",
+                          padding: "1.5px 6px",
+                          borderRadius: "4px",
+                          backgroundColor: "rgba(48,209,88,0.12)",
+                          color: "#30D158",
+                          border: "0.5px solid rgba(48,209,88,0.3)",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px"
+                        }}>
+                          🌱 {bus.co2Saved} kg Saved
+                        </span>
+
+                        {bus.isSurge && (
+                          <span style={{
+                            fontSize: "10px",
+                            padding: "1.5px 6px",
+                            borderRadius: "4px",
+                            backgroundColor: "rgba(198,40,40,0.12)",
+                            color: "var(--ksrtc-red)",
+                            border: "0.5px solid rgba(198,40,40,0.3)",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "4px",
+                            fontWeight: "bold"
+                          }}>
+                            🔥 AI Surge (+15%)
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                        <span className="font-mono" style={{ fontSize: "16px", fontWeight: 700, color: "var(--ksrtc-red)" }}>
+                          ₹{bus.fare}
+                        </span>
+                        {bus.seatsAvailable === 0 ? (
+                          <button className="btn-secondary" style={{ height: "36px", padding: "0 12px", width: "auto", fontSize: "12px", borderColor: "var(--ksrtc-red)", color: "var(--ksrtc-red)", fontWeight: "bold" }} onClick={() => handleJoinWaitlistClick(bus)}>
+                            WAITLIST
+                          </button>
+                        ) : (
+                          <button className="btn-primary" style={{ height: "36px", padding: "0 16px", width: "auto", fontSize: "12px" }} onClick={() => selectBus(bus)}>
+                            BOOK
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+
+              {/* Route Map Strip displayed below results list */}
+              {origin && destination && (
+                <div className="ksrtc-card card-level-1" style={{ padding: "8px", marginTop: "8px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 8px 8px 8px" }}>
+                    <span style={{ fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)" }}>{t("route_map")}</span>
+                    <span style={{ fontSize: "12px", color: "var(--ksrtc-red)", fontFamily: "var(--font-mono)", fontWeight: "bold" }}>
+                      {distanceKm || calculateDistanceKm(origin, destination)} km | ~{Math.floor((durationMin || Math.round((calculateDistanceKm(origin, destination) / 55) * 60)) / 60)}h {(durationMin || Math.round((calculateDistanceKm(origin, destination) / 55) * 60)) % 60}m
+                    </span>
+                  </div>
+                  <KSRTCMap
+                    height="200px"
+                    routeColor="#FFD600"
+                    routePoints={routePolyline || []}
+                    depots={[origin, destination]}
+                    center={{ lat: (origin.lat + destination.lat) / 2, lng: (origin.lng + destination.lng) / 2 }}
+                    zoom={8}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      {bookingStep === "seats" && selectedBus && (
+        <div className="ksrtc-card card-level-3" style={{ display: "flex", flexDirection: "column", gap: "12px", position: "relative" }}>
+          {/* Header */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "0.5px solid var(--border)", paddingBottom: "8px", paddingRight: "80px" }}>
+            <div>
+              <h3 className="section-title">Seat Configuration</h3>
+              <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{selectedBus.fleet.name}</span>
+            </div>
+          </div>
+
+          {selectedBus.isSurge && (
+            <div style={{ backgroundColor: "rgba(198,40,40,0.06)", padding: "4px 8px", borderRadius: "4px", border: "0.5px solid rgba(198,40,40,0.15)", margin: "0" }}>
+              <marquee scrollamount="3" style={{ fontSize: "10px", color: "var(--ksrtc-red)", fontWeight: "bold", display: "block" }}>
+                ⚠️ AI-Optimized Dynamic Pricing Active — 🔥 AI Surge (+15%) has been applied due to low seat count ({selectedBus.seatsAvailable} remaining)
+              </marquee>
+            </div>
+          )}
+
+          {/* Floating Hold Timer */}
+          <div style={{ position: "absolute", top: "12px", right: "12px", width: "72px", height: "72px" }}>
+            <svg width="72" height="72" viewBox="0 0 72 72">
+              <circle cx="36" cy="36" r="30" fill="none" stroke="var(--border-muted)" strokeWidth="4" />
+              <circle
+                cx="36"
+                cy="36"
+                r="30"
+                fill="none"
+                stroke="#C62828"
+                strokeWidth="4"
+                strokeDasharray={2 * Math.PI * 30}
+                strokeDashoffset={2 * Math.PI * 30 * (1 - holdTime / 300)}
+                strokeLinecap="round"
+                transform="rotate(-90 36 36)"
+                style={{ transition: "stroke-dashoffset 1s linear" }}
+              />
+            </svg>
+            <div style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontFamily: "var(--font-mono)",
+              fontSize: "12px",
+              fontWeight: "bold",
+              color: "var(--ksrtc-red)"
+            }}>
+              {Math.floor(holdTime / 60)}:{(holdTime % 60).toString().padStart(2, "0")}
+            </div>
+          </div>
+
+          {/* Seat Grid Layout */}
+          {(() => {
+            const busLayout = selectedBus.fleet.layout || "2+2";
+            const capacity = selectedBus.fleet.capacity || 50;
+
+            let gridTemplateColumns = "repeat(4, 36px)";
+            let gap = "10px 14px";
+            let numCols = 4;
+            let aisleCol = 2; // 1-indexed
+
+            if (busLayout === "2+1") {
+              gridTemplateColumns = "repeat(3, 40px)";
+              gap = "12px 18px";
+              numCols = 3;
+              aisleCol = 2;
+            } else if (busLayout === "2+2") {
+              gridTemplateColumns = "repeat(4, 36px)";
+              gap = "10px 14px";
+              numCols = 4;
+              aisleCol = 2;
+            } else if (busLayout === "2+3") {
+              gridTemplateColumns = "repeat(5, 32px)";
+              gap = "10px 10px";
+              numCols = 5;
+              aisleCol = 2;
+            } else if (busLayout === "3+2") {
+              gridTemplateColumns = "repeat(5, 32px)";
+              gap = "10px 10px";
+              numCols = 5;
+              aisleCol = 3;
+            }
+
+            const isSleeper = busLayout === "2+1";
+
+            return (
+              <>
+                <div style={{ display: "flex", flexDirection: "column", gap: "6px", alignItems: "center", backgroundColor: "rgba(0,0,0,0.1)", padding: "16px 12px", borderRadius: "var(--radius-md)" }}>
+                  <div style={{ alignSelf: "flex-end", width: "32px", height: "32px", border: "1px solid var(--border)", borderRadius: "4px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "9px", color: "var(--text-muted)", marginBottom: "12px" }}>
+                    Wheel
+                  </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns, gap, justifyContent: "center" }}>
+                    {Array.from({ length: capacity }, (_, index) => {
+                      const seatNo = index + 1;
+                      const isBooked = [3, 4, 12, 19, 28, 33, 42, 45, 48].includes(seatNo);
+                      const isLadies = [5, 6, 9, 10, 13, 14].includes(seatNo);
+                      const isGents = [17, 18, 21, 22, 25, 26].includes(seatNo);
+                      const isDisabled = [1, 2].includes(seatNo);
+                      const isSelected = selectedSeats.includes(seatNo);
+
+                      // Styling based on mode
+                      let seatStyle = {};
+                      let seatLabel = seatNo.toString();
+
+                      if (theme === "dark") {
+                        if (isSelected) {
+                          seatStyle = { backgroundColor: "#C62828", borderColor: "#C62828", color: "#FFFFFF", boxShadow: "0 0 0 2px rgba(198,40,40,0.4)" };
+                        } else if (isBooked) {
+                          seatStyle = { backgroundColor: "#1C1C1E", borderColor: "var(--carbon-600)", opacity: 0.4, cursor: "not-allowed", position: "relative" };
+                        } else if (isLadies) {
+                          seatStyle = { backgroundColor: "rgba(198,40,40,0.20)", borderColor: "rgba(198,40,40,0.50)", color: "#EF9A9A" };
+                          seatLabel = `${seatNo}♀`;
+                        } else if (isGents) {
+                          seatStyle = { backgroundColor: "rgba(10,132,255,0.15)", borderColor: "rgba(10,132,255,0.40)", color: "#64B5F6" };
+                          seatLabel = `${seatNo}♂`;
+                        } else if (isDisabled) {
+                          seatStyle = { backgroundColor: "rgba(48,209,88,0.12)", borderColor: "rgba(48,209,88,0.35)", color: "#34C759" };
+                          seatLabel = `${seatNo}♿`;
+                        } else {
+                          seatStyle = { backgroundColor: "#2C2C2E", borderColor: "var(--carbon-500)", color: "rgba(255,255,255,0.35)" };
+                        }
+                      } else {
+                        if (isSelected) {
+                          seatStyle = { backgroundColor: "#C62828", borderColor: "#C62828", color: "#FFFFFF" };
+                        } else if (isBooked) {
+                          seatStyle = { backgroundColor: "#F2F2F7", borderColor: "var(--white-200)", opacity: 0.5, cursor: "not-allowed", position: "relative" };
+                        } else if (isLadies) {
+                          seatStyle = { backgroundColor: "#FFEBEE", borderColor: "#EF9A9A", color: "#C62828" };
+                          seatLabel = `${seatNo}♀`;
+                        } else if (isGents) {
+                          seatStyle = { backgroundColor: "#E3F2FD", borderColor: "#90CAF9", color: "#1565C0" };
+                          seatLabel = `${seatNo}♂`;
+                        } else if (isDisabled) {
+                          seatStyle = { backgroundColor: "#E8F5E9", borderColor: "#A5D6A7", color: "#2E7D32" };
+                          seatLabel = `${seatNo}♿`;
+                        } else {
+                          seatStyle = { backgroundColor: "#F2F2F7", borderColor: "var(--white-300)", color: "var(--white-400)" };
+                        }
+                      }
+
+                      const isAisleRight = (index % numCols) === (aisleCol - 1);
+
+                      return (
+                        <React.Fragment key={seatNo}>
+                          <button
+                            type="button"
+                            disabled={isBooked}
+                            onClick={() => handleSeatClick(seatNo)}
+                            className={isSelected ? "seat-selected-bounce" : ""}
+                            style={{
+                              width: isSleeper ? "40px" : "36px",
+                              height: isSleeper ? "56px" : "36px",
+                              borderRadius: "6px",
+                              border: "0.5px solid",
+                              display: "flex",
+                              flexDirection: "column",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              fontSize: "10px",
+                              fontWeight: "bold",
+                              cursor: isBooked ? "not-allowed" : "pointer",
+                              marginRight: isAisleRight ? "24px" : "0",
+                              transition: "all 180ms ease",
+                              padding: isSleeper ? "4px 2px" : "0",
+                              ...seatStyle
+                            }}
+                          >
+                            {isBooked ? (
+                              <svg viewBox="0 0 36 36" style={{ position: "absolute", width: "100%", height: "100%", top: 0, left: 0 }}>
+                                <line x1="0" y1="36" x2="36" y2="0" stroke={theme === "dark" ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.15)"} strokeWidth="1.5" />
+                              </svg>
+                            ) : (
+                              <>
+                                {isSleeper && (
+                                  <div style={{
+                                    width: "30px",
+                                    height: "8px",
+                                    backgroundColor: isSelected ? "rgba(255,255,255,0.4)" : (theme === "dark" ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.1)"),
+                                    borderRadius: "2px",
+                                    marginBottom: "4px",
+                                    border: "0.5px solid rgba(0,0,0,0.05)"
+                                  }} />
+                                )}
+                                <span style={{ flex: 1, display: "flex", alignItems: "center" }}>{seatLabel}</span>
+                              </>
+                            )}
+                          </button>
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div style={{ fontSize: "12px", color: "var(--text-secondary)", display: "flex", justifyContent: "space-between", padding: "4px" }}>
+                  <div>Selected: <span className="font-mono" style={{ color: "var(--text-primary)", fontWeight: "bold" }}>{selectedSeats.join(", ") || "None"}</span></div>
+                  <div>Total: <span className="font-mono" style={{ color: "var(--ksrtc-red)", fontWeight: "bold" }}>₹{selectedBus.fare * selectedSeats.length}</span></div>
+                </div>
+
+                <div style={{ display: "flex", gap: "10px" }}>
+                  <button className="btn-secondary" style={{ flex: 1 }} onClick={() => setBookingStep("search")}>
+                    Back
+                  </button>
+                  <button className="btn-primary" style={{ flex: 1 }} disabled={selectedSeats.length === 0} onClick={handleConfirmSeats}>
+                    Confirm
+                  </button>
+                </div>
+              </>
+            );
+          })()}
+        </div>
+      )}
+
+      {/* Passenger Details Form */}
+      {bookingStep === "details" && selectedBus && (
+        <div className="ksrtc-card">
+          <h3 style={{ fontSize: "14px", marginBottom: "12px", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "6px" }}>Passenger Manifest Details</h3>
+          
+          {selectedBus.isSurge && (
+            <div style={{ backgroundColor: "rgba(198,40,40,0.06)", padding: "4px 8px", borderRadius: "4px", border: "0.5px solid rgba(198,40,40,0.15)", marginBottom: "12px" }}>
+              <marquee scrollamount="3" style={{ fontSize: "10px", color: "var(--ksrtc-red)", fontWeight: "bold", display: "block" }}>
+                ⚠️ AI-Optimized Dynamic Pricing Active — 🔥 AI Surge (+15%) has been applied due to low seat count ({selectedBus.seatsAvailable} remaining)
+              </marquee>
+            </div>
+          )}
+
+          <form onSubmit={handleBookSubmit} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div>
+              <label style={{ fontSize: "11px", color: "var(--text-muted)" }}>{t("passenger_name")}</label>
+              <input
+                type="text"
+                required
+                value={passengerName}
+                onChange={(e) => setPassengerName(e.target.value)}
+                placeholder="Enter traveler full name"
+                style={{ width: "100%", backgroundColor: "var(--surface-2)", color: "var(--text-primary)" }}
+              />
+            </div>
+
+            <div style={{ display: "flex", gap: "10px" }}>
+              <div style={{ flex: 1 }}>
+                <label style={{ fontSize: "11px", color: "var(--text-muted)" }}>{t("age")}</label>
+                <input
+                  type="number"
+                  required
+                  value={passengerAge}
+                  onChange={(e) => setPassengerAge(e.target.value)}
+                  placeholder="Age"
+                  style={{ width: "100%", backgroundColor: "var(--surface-2)", color: "var(--text-primary)" }}
+                />
+              </div>
+
+              <div style={{ flex: 1 }}>
+                <label style={{ fontSize: "11px", color: "var(--text-muted)" }}>{t("gender")}</label>
+                <select
+                  value={passengerGender}
+                  onChange={(e) => setPassengerGender(e.target.value)}
+                  style={{ width: "100%", backgroundColor: "var(--surface-2)", color: "var(--text-primary)" }}
+                >
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label style={{ fontSize: "11px", color: "var(--text-muted)" }}>{t("concession")}</label>
+              <select
+                value={concessionType}
+                onChange={(e) => setConcessionType(e.target.value)}
+                style={{ width: "100%", backgroundColor: "var(--surface-2)", color: "var(--text-primary)" }}
+              >
+                <option value="None">None (General public)</option>
+                <option value="School">School Concession (75% off - Ordinary only)</option>
+                <option value="College">College Concession (50% off - Ordinary/FP only)</option>
+                <option value="BPL">BPL Concession Waiver (100% off - Ordinary only)</option>
+              </select>
+              {concessionType === "School" && selectedBus.fleet.id !== "ordinary" && (
+                <div style={{ color: "var(--ksrtc-red)", fontSize: "11px", marginTop: "4px" }}>
+                  ⚠️ School concession is only applicable on Ordinary buses. Full fare will be charged.
+                </div>
+              )}
+              {concessionType === "BPL" && selectedBus.fleet.id !== "ordinary" && (
+                <div style={{ color: "var(--ksrtc-red)", fontSize: "11px", marginTop: "4px" }}>
+                  ⚠️ BPL waiver is only applicable on Ordinary buses. Full fare will be charged.
+                </div>
+              )}
+              {concessionType === "College" && selectedBus.fleet.id !== "ordinary" && selectedBus.fleet.id !== "fast_passenger" && (
+                <div style={{ color: "var(--ksrtc-red)", fontSize: "11px", marginTop: "4px" }}>
+                  ⚠️ College concession is only applicable on Ordinary and Fast Passenger buses. Full fare will be charged.
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", margin: "6px 0 10px 0" }}>
+              <input
+                type="checkbox"
+                id="passengerDisabled"
+                checked={passengerDisabled}
+                onChange={(e) => setPassengerDisabled(e.target.checked)}
+                style={{ width: "auto", margin: 0, cursor: "pointer", accentColor: "var(--ksrtc-red)" }}
+              />
+              <label htmlFor="passengerDisabled" style={{ fontSize: "12px", color: "var(--text-secondary)", cursor: "pointer" }}>
+                Passenger has physical disability (♿)
+              </label>
+            </div>
+
+            <div style={{ margin: "6px 0", borderTop: "1px dashed rgba(255,255,255,0.1)", paddingTop: "8px", fontSize: "13px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
+                <span>Seats Booking:</span>
+                <span className="font-mono">{selectedSeats.length} × ₹{selectedBus.fare}</span>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontWeight: "bold" }}>
+                <span>Grand Total:</span>
+                {(() => {
+                  let rate = 0;
+                  if (concessionType === "School" && selectedBus.fleet.id === "ordinary") rate = 0.75;
+                  else if (concessionType === "College" && (selectedBus.fleet.id === "ordinary" || selectedBus.fleet.id === "fast_passenger")) rate = 0.50;
+                  else if (concessionType === "BPL" && selectedBus.fleet.id === "ordinary") rate = 1.00;
+
+                  return (
+                    <span className="font-mono" style={{ color: "var(--ksrtc-red)" }}>
+                      ₹{Math.round((selectedBus.fare * selectedSeats.length) * (1 - rate))}
+                    </span>
+                  );
+                })()}
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: "10px" }}>
+              <button type="button" className="btn-secondary" style={{ flex: 1 }} onClick={() => setBookingStep("seats")}>
+                Back
+              </button>
+              <button type="submit" className="btn-primary" style={{ flex: 1 }}>
+                Pay & Generate
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Ticket QR Page */}
+      {bookingStep === "ticket" && generatedTicket && (
+        <div style={{
+          display: "flex",
+          flexDirection: "column",
+          border: "1px solid #FFD600",
+          borderRadius: "var(--radius-xl)",
+          overflow: "hidden",
+          backgroundColor: "var(--surface-1)"
+        }}>
+          {/* Top Section */}
+          <div style={{
+            background: "linear-gradient(135deg, #C62828, #8B0000)",
+            height: "80px",
+            padding: "12px 16px",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between"
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <svg width="18" height="18" viewBox="0 0 100 100">
+                  <circle cx="50" cy="50" r="44" fill="none" stroke="#FFFFFF" strokeWidth="8" />
+                  <path d="M68,52 C71,48 75,50 79,53 C81,54 82,59 81,63 C79,68 75,70 71,67 C69,65 68,59 68,52 Z M45,60 C41,64 34,64 30,56 C28,52 26,40 34,32 C42,24 54,28 58,36 C60,40 62,48 58,54 C54,60 50,58 45,60 Z M26,44 C22,44 18,48 18,52 C18,58 22,60 23,58 C25,56 26,45 26,44 Z" fill="#FFFFFF" />
+                </svg>
+                <span style={{ color: "#FFFFFF", fontSize: "11px", fontWeight: "900", letterSpacing: "0.05em" }}>KSRTC</span>
+              </div>
+              <span style={{
+                fontSize: "10px",
+                color: "#FFFFFF",
+                border: "0.5px solid rgba(255,255,255,0.4)",
+                padding: "1px 6px",
+                borderRadius: "var(--radius-pill)"
+              }}>
+                {generatedTicket.busName}
+              </span>
+            </div>
+            <div style={{ color: "#FFFFFF", fontFamily: "var(--font-body)", fontWeight: 700, fontSize: "15px" }}>
+              {generatedTicket.origin.toUpperCase()} &rarr; {generatedTicket.destination.toUpperCase()}
+            </div>
+          </div>
+
+          {/* Perforated Separator */}
+          <div style={{ position: "relative", height: "16px", backgroundColor: "var(--surface-1)", display: "flex", alignItems: "center" }}>
+            {/* Left punched hole */}
+            <div style={{
+              position: "absolute",
+              left: "-8px",
+              width: "16px",
+              height: "16px",
+              borderRadius: "50%",
+              backgroundColor: "var(--page-bg)",
+              borderRight: "1px solid #FFD600",
+              zIndex: 5
+            }} />
+            {/* Right punched hole */}
+            <div style={{
+              position: "absolute",
+              right: "-8px",
+              width: "16px",
+              height: "16px",
+              borderRadius: "50%",
+              backgroundColor: "var(--page-bg)",
+              borderLeft: "1px solid #FFD600",
+              zIndex: 5
+            }} />
+            {/* Perforation dotted line */}
+            <div style={{
+              width: "100%",
+              borderBottom: "1.5px dashed #FFD600",
+              opacity: 0.8
+            }} />
+          </div>
+
+          {/* Bottom Section */}
+          <div style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "16px", backgroundColor: "var(--surface-1)" }}>
+            <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
+              {/* QR Code */}
+              <div style={{ flexShrink: 0, border: "1px solid var(--border)", padding: "4px", borderRadius: "8px", backgroundColor: "#ffffff" }}>
+                <img src={getQRDataUrl(generatedTicket.pnr)} alt="Ticket QR Code" style={{ width: "100px", height: "100px", display: "block" }} />
+              </div>
+
+              {/* Details */}
+              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "4px", fontFamily: "var(--font-mono)", fontSize: "11px", color: "var(--text-secondary)" }}>
+                <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--ksrtc-red)" }}>PNR: {generatedTicket.pnr}</div>
+                <div>PASSENGERS: {generatedTicket.passengerCount}</div>
+                <div>PASS: {generatedTicket.passenger} ({generatedTicket.age})</div>
+                <div>SEAT: {generatedTicket.seats}</div>
+                <div>DATE: {generatedTicket.date}</div>
+                <div>TIME: {generatedTicket.time}</div>
+                <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)" }}>FARE: ₹{generatedTicket.fare}</div>
+              </div>
+            </div>
+
+            {/* Eco Impact display */}
+            <div style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              padding: "10px",
+              borderRadius: "8px",
+              backgroundColor: "rgba(48,209,88,0.08)",
+              border: "0.5px dashed rgba(48,209,88,0.4)",
+              color: "#30D158",
+              fontSize: "12px",
+              fontWeight: 500,
+              justifyContent: "center"
+            }}>
+              🌱 Eco-Impact: +{generatedTicket.co2Saved} kg CO₂ Saved!
+            </div>
+
+            {/* Buttons */}
+            <div style={{ display: "flex", gap: "8px" }}>
+              <button className="btn-secondary" style={{ flex: 1, height: "40px", fontSize: "12px" }} onClick={() => {
+                setLiveTrackingBus({
+                  id: generatedTicket.busId,
+                  pnr: generatedTicket.pnr,
+                  origin: generatedTicket.origin,
+                  destination: generatedTicket.destination,
+                  fleet: { name: generatedTicket.busName, speedMin: generatedTicket.speed - 5, speedMax: generatedTicket.speed + 5 },
+                  depTime: generatedTicket.time,
+                  fare: generatedTicket.fare,
+                  waypoints: generatedTicket.waypoints
+                });
+                setActiveTab("track");
+              }}>
+                {t("track_live_bus")}
+              </button>
+              <button className="btn-ghost-chip" style={{ flex: 1, height: "40px", borderRadius: "var(--radius-md)", fontSize: "12px" }} onClick={() => {
+                const shareText = `🎟️ KSRTC Digital Ticket Pass\nPNR: ${generatedTicket.pnr}\nPassenger: ${generatedTicket.passenger}\nSeats: ${generatedTicket.seats}\nRoute: ${generatedTicket.origin} → ${generatedTicket.destination}\nDate: ${generatedTicket.date} ${generatedTicket.time}\n🌱 Eco-Impact: +${generatedTicket.co2Saved}kg CO₂ Saved!`;
+                if (navigator.share) {
+                  navigator.share({
+                    title: `KSRTC Ticket PNR ${generatedTicket.pnr}`,
+                    text: shareText,
+                    url: window.location.href
+                  }).catch(() => {
+                    navigator.clipboard.writeText(shareText)
+                      .then(() => alert(`🎟️ Ticket PNR ${generatedTicket.pnr} copied to clipboard!`))
+                      .catch(() => alert(`PNR: ${generatedTicket.pnr}`));
+                  });
+                } else {
+                  navigator.clipboard.writeText(shareText)
+                    .then(() => alert(`🎟️ Ticket PNR ${generatedTicket.pnr} copied to clipboard!`))
+                    .catch(() => alert(`PNR: ${generatedTicket.pnr}`));
+                }
+              }}>
+                Share Pass
+              </button>
+            </div>
+
+            <button className="btn-secondary" style={{ width: "100%", padding: "8px", height: "36px", fontSize: "12px" }} onClick={() => setBookingStep("search")}>
+              Book Another Ticket
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showWaitlistModal && waitlistedBus && (
+        <div style={{
+          position: "fixed",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: "rgba(0, 0, 0, 0.7)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          zIndex: 1000,
+          padding: "16px"
+        }}>
+          <div className="ksrtc-card card-level-3" style={{ width: "100%", maxWidth: "360px", padding: "20px", position: "relative", border: "1px solid var(--border)" }}>
+            <button
+              onClick={() => { setShowWaitlistModal(false); setWaitlistedBus(null); }}
+              style={{
+                position: "absolute",
+                top: "12px",
+                right: "12px",
+                background: "none",
+                border: "none",
+                color: "var(--text-muted)",
+                fontSize: "20px",
+                cursor: "pointer"
+              }}
+            >
+              &times;
+            </button>
+            <h3 style={{ fontSize: "16px", color: "var(--ksrtc-red)", fontWeight: "bold", marginBottom: "8px" }}>
+              Join Waiting List
+            </h3>
+            <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginBottom: "16px" }}>
+              {waitlistedBus.fleet.name} • {waitlistedBus.depTime} • {origin.name} &rarr; {destination.name}
+            </p>
+            <form onSubmit={handleConfirmWaitlist} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              <div>
+                <label style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px", display: "block" }}>Passenger Name</label>
+                <input
+                  type="text"
+                  name="waitlistName"
+                  required
+                  placeholder="Enter passenger name"
+                  style={{ width: "100%", height: "40px", border: "0.5px solid var(--border)", borderRadius: "var(--radius-md)", padding: "0 12px", backgroundColor: "var(--surface-2)", color: "var(--text-primary)", outline: "none" }}
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px", display: "block" }}>Mobile Number</label>
+                <input
+                  type="tel"
+                  name="waitlistPhone"
+                  required
+                  placeholder="Enter 10-digit number"
+                  style={{ width: "100%", height: "40px", border: "0.5px solid var(--border)", borderRadius: "var(--radius-md)", padding: "0 12px", backgroundColor: "var(--surface-2)", color: "var(--text-primary)", outline: "none" }}
+                />
+              </div>
+              <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ flex: 1, height: "40px" }}
+                  onClick={() => { setShowWaitlistModal(false); setWaitlistedBus(null); }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  style={{ flex: 1, height: "40px" }}
+                >
+                  Submit
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>KSRTC-AI | Alexandria Edition</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@0,400;0,700;1,400&amp;family=Noto+Sans:wght@300;400;600&amp;family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                "primary": "#b71c1c", // KSRTC Red accent
+                "secondary": "#d4a017", // KSRTC Gold accent
+                "background": "#fdfcfb",
+                "surface": "#ffffff",
+                "on-surface": "#1a1a1a",
+                "on-surface-variant": "#5f6368",
+                "outline": "#e0e0e0",
+                "tertiary": "#3366cc" // Alexandria custom color
+            },
+            "borderRadius": {
+                "DEFAULT": "0.25rem",
+                "lg": "0.5rem",
+                "xl": "0.75rem",
+                "full": "9999px"
+            },
+            "spacing": {
+                "max-width": "1000px",
+                "gutter": "24px",
+                "margin-mobile": "20px",
+                "margin-desktop": "48px",
+                "unit": "8px"
+            },
+            "fontFamily": {
+                "serif": ["Noto Serif", "serif"],
+                "sans": ["Noto Sans", "sans-serif"],
+                "display": ["Noto Serif", "serif"]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        body {
+            background-color: #fdfcfb;
+            color: #1a1a1a;
+            -webkit-font-smoothing: antialiased;
+            font-family: 'Noto Sans', sans-serif;
+        }
+
+        .serif-text { font-family: 'Noto Serif', serif; }
+        
+        .editorial-border {
+            border-bottom: 1px solid #1a1a1a;
+        }
+
+        .kasavu-accent {
+            height: 2px;
+            background: linear-gradient(90deg, #d4a017, transparent);
+        }
+
+        .drop-cap::first-letter {
+            float: left;
+            font-size: 3.5rem;
+            line-height: 3rem;
+            padding-right: 8px;
+            padding-top: 4px;
+            font-family: 'Noto Serif', serif;
+            font-weight: 700;
+            color: #b71c1c;
+        }
+
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24;
+        }
+
+        .nav-active {
+            position: relative;
+        }
+        .nav-active::after {
+            content: '';
+            position: absolute;
+            bottom: -4px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 4px;
+            height: 4px;
+            background: #b71c1c;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body class="overflow-x-hidden selection:bg-primary/10">
+<!-- Top Navigation -->
+<header class="sticky top-0 w-full z-50 bg-background/95 backdrop-blur-md border-b border-outline/50 h-20 px-margin-mobile md:px-margin-desktop flex items-center justify-between">
+<div class="flex items-center gap-6">
+<div class="flex flex-col">
+<h1 class="serif-text font-bold text-xl tracking-tight text-on-surface leading-none">KSRTC-AI</h1>
+<span class="text-[10px] uppercase tracking-[0.2em] text-on-surface-variant">Connected Kerala</span>
+</div>
+</div>
+<!-- Language Switcher -->
+<div class="hidden md:flex items-center gap-6 text-[11px] font-semibold tracking-widest uppercase text-on-surface-variant">
+<button class="hover:text-primary transition-colors">English</button>
+<button class="hover:text-primary transition-colors">മലയാളം</button>
+<button class="hover:text-primary transition-colors">हिन्दी</button>
+<button class="hover:text-primary transition-colors">தமிழ்</button>
+</div>
+<div class="flex items-center gap-4">
+<button class="p-2 hover:bg-black/5 rounded-full transition-colors">
+<span class="material-symbols-outlined text-on-surface" data-icon="search">search</span>
+</button>
+<button class="p-2 hover:bg-black/5 rounded-full transition-colors">
+<span class="material-symbols-outlined text-on-surface" data-icon="account_circle">account_circle</span>
+</button>
+</div>
+</header>
+<!-- Mobile Language Bar -->
+<div class="md:hidden flex justify-center gap-6 py-3 border-b border-outline/30 text-[10px] uppercase tracking-widest text-on-surface-variant font-medium">
+<span class="text-primary border-b border-primary">EN</span>
+<span>മല</span>
+<span>हि</span>
+<span>த</span>
+</div>
+<main class="max-w-max-width mx-auto px-margin-mobile md:px-margin-desktop pt-12 pb-32">
+<!-- Scholarly Greeting Section -->
+<section class="mb-16">
+<div class="flex items-center gap-2 mb-6">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span class="text-[11px] uppercase tracking-[0.3em] text-secondary font-bold">Systems Operational</span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-12 gap-gutter">
+<div class="md:col-span-8">
+<h2 class="serif-text text-5xl md:text-7xl font-bold text-on-surface mb-8 tracking-tight">സുപ്രഭാതം</h2>
+<p class="serif-text text-xl md:text-2xl text-on-surface-variant leading-relaxed max-w-2xl drop-cap italic">
+                    Connecting the heart of Kerala with intelligent transit solutions. Our AI-driven fleet ensures that the heritage of the Western Ghats meets the precision of modern engineering.
+                </p>
+</div>
+<div class="md:col-span-4 flex flex-col justify-end items-start md:items-end gap-4">
+<div class="text-right hidden md:block">
+<p class="text-[10px] uppercase tracking-[0.2em] text-on-surface-variant mb-1">Local Time / Trivandrum</p>
+<p class="serif-text text-2xl" id="current-time">08:45 AM</p>
+</div>
+</div>
+</div>
+<div class="kasavu-accent mt-12"></div>
+</section>
+<!-- Key Modules Grid -->
+<section class="mb-20">
+<div class="grid grid-cols-2 md:grid-cols-4 gap-px bg-outline overflow-hidden border border-outline">
+<button class="bg-surface p-10 flex flex-col items-center group hover:bg-primary transition-colors duration-300">
+<span class="material-symbols-outlined text-3xl mb-4 text-primary group-hover:text-white transition-colors" data-icon="calendar_month">calendar_month</span>
+<span class="text-[11px] uppercase tracking-[0.2em] font-bold text-on-surface-variant group-hover:text-white/80">Book Voyage</span>
+</button>
+<button class="bg-surface p-10 flex flex-col items-center group hover:bg-primary transition-colors duration-300">
+<span class="material-symbols-outlined text-3xl mb-4 text-primary group-hover:text-white transition-colors" data-icon="distance">distance</span>
+<span class="text-[11px] uppercase tracking-[0.2em] font-bold text-on-surface-variant group-hover:text-white/80">Live Transit</span>
+</button>
+<button class="bg-surface p-10 flex flex-col items-center group hover:bg-primary transition-colors duration-300">
+<span class="material-symbols-outlined text-3xl mb-4 text-primary group-hover:text-white transition-colors" data-icon="account_balance">account_balance</span>
+<span class="text-[11px] uppercase tracking-[0.2em] font-bold text-on-surface-variant group-hover:text-white/80">Station Depot</span>
+</button>
+<button class="bg-surface p-10 flex flex-col items-center group hover:bg-[#93000a] transition-colors duration-300">
+<span class="material-symbols-outlined text-3xl mb-4 text-[#93000a] group-hover:text-white transition-colors" data-icon="emergency">emergency</span>
+<span class="text-[11px] uppercase tracking-[0.2em] font-bold text-on-surface-variant group-hover:text-white/80">Emergency</span>
+</button>
+</div>
+</section>
+<!-- Editorial Feature: Nilgiri Loop -->
+<section class="mb-20">
+<div class="editorial-border pb-2 mb-10 flex justify-between items-end">
+<h3 class="serif-text text-xs uppercase tracking-[0.4em] font-bold">Featured Excursion</h3>
+<span class="text-[10px] text-on-surface-variant">Vol. 04 / Western Ghats</span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
+<div class="relative aspect-[4/5] overflow-hidden">
+<img alt="Nilgiri Landscape" class="w-full h-full object-cover grayscale-[20%] hover:grayscale-0 transition-all duration-700 hover:scale-105" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBVgXhXZ0UUlHZT9kJzLnPOOuIt-xlBZiq8TzxO8Wo1S9SGbDjZz5SZILgyT22IhJRoB3wCcvX-Zix3oHRLNLL-Cg5ANkYG0m2bWKH96mcHc7ffLyT6vRd7pAd0Ex6-OqcLFvnHwQGyV411JRtjRYt6xE5soipTyaBNEf9LfwCKZIDdXGO8CQjSQuRFEJj6fIcRJX8A28xa6W7nB5bwdjxRFHrw7ZJOl_58zzP6A6C5EXL2IF1QMPLRY2Ef_w4_DC1bR-dvDSrvd-g"/>
+<div class="absolute top-6 left-6 text-white bg-black/20 backdrop-blur-sm px-4 py-1 text-[10px] tracking-[0.2em] uppercase font-bold">
+                    Premium Route
+                </div>
+</div>
+<div>
+<span class="text-secondary text-[11px] font-bold tracking-[0.3em] uppercase mb-4 block">The Mist Chronicles</span>
+<h4 class="serif-text text-4xl md:text-5xl font-bold mb-6 leading-tight">The Nilgiri Loop: A Journey Through Emerald Silences</h4>
+<p class="text-on-surface-variant leading-relaxed mb-8 serif-text italic text-lg">
+                    Discover the hidden misty trails of the Western Ghats with our AI-optimized scenic route. A curated travel experience designed for the contemplative voyager.
+                </p>
+<div class="flex items-center gap-8 mb-10">
+<div class="flex flex-col">
+<span class="text-[9px] uppercase tracking-widest text-on-surface-variant">Service ID</span>
+<span class="serif-text font-bold">RSE 121</span>
+</div>
+<div class="flex flex-col border-l border-outline pl-8">
+<span class="text-[9px] uppercase tracking-widest text-on-surface-variant">Daily Departure</span>
+<span class="serif-text font-bold">08:45 AM</span>
+</div>
+</div>
+<button class="serif-text border border-on-surface px-10 py-4 hover:bg-on-surface hover:text-white transition-all text-xs font-bold tracking-[0.2em] uppercase">
+                    Explore Route Details
+                </button>
+</div>
+</div>
+</section>
+<!-- Alerts Section (Curated Style) -->
+<section class="grid grid-cols-1 md:grid-cols-3 gap-12">
+<div class="md:col-span-1">
+<h5 class="serif-text text-xl font-bold mb-4">Transit Advisories</h5>
+<p class="text-xs text-on-surface-variant uppercase tracking-widest leading-loose">
+                Real-time updates curated by our AI dispatch center to ensure seamless connectivity across the Malabar coast.
+            </p>
+</div>
+<div class="md:col-span-2 space-y-8">
+<div class="border-l-2 border-primary pl-6 py-2">
+<div class="flex justify-between items-start mb-2">
+<h6 class="font-bold text-sm">Wayanad Churam Observation</h6>
+<span class="text-[9px] text-white bg-primary px-2 py-0.5 rounded-full font-bold">ACTIVE</span>
+</div>
+<p class="text-sm text-on-surface-variant serif-text leading-relaxed">Heavy mist and intermittent rain at 4th hairpin. Speed limited for all Super Fast units to ensure passenger safety.</p>
+</div>
+<div class="border-l-2 border-secondary pl-6 py-2">
+<div class="flex justify-between items-start mb-2">
+<h6 class="font-bold text-sm">Route Diversion: Kochi Hub</h6>
+<span class="text-[9px] text-on-surface bg-outline px-2 py-0.5 rounded-full font-bold">ONGOING</span>
+</div>
+<p class="text-sm text-on-surface-variant serif-text leading-relaxed">Vyttila Hub traffic rerouted via NH Service road due to essential maintenance work on the flyover.</p>
+</div>
+</div>
+</section>
+</main>
+<!-- Alexandria Design System Navigation -->
+<nav class="fixed bottom-0 w-full z-50 bg-background/90 backdrop-blur-xl border-t border-outline/50 flex justify-center h-20 px-4 md:hidden">
+<div class="flex justify-around items-center w-full max-w-sm">
+<a class="flex flex-col items-center gap-1 nav-active" href="#">
+<span class="material-symbols-outlined text-primary" data-icon="home" style="font-variation-settings: 'FILL' 1;">home</span>
+<span class="text-[9px] uppercase tracking-widest font-bold">Home</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-on-surface-variant/60" href="#">
+<span class="material-symbols-outlined" data-icon="confirmation_number">confirmation_number</span>
+<span class="text-[9px] uppercase tracking-widest font-bold">Tickets</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-on-surface-variant/60" href="#">
+<span class="material-symbols-outlined" data-icon="explore">explore</span>
+<span class="text-[9px] uppercase tracking-widest font-bold">Track</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-on-surface-variant/60" href="#">
+<span class="material-symbols-outlined" data-icon="local_dining">local_dining</span>
+<span class="text-[9px] uppercase tracking-widest font-bold">Food</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-on-surface-variant/60" href="#">
+<span class="material-symbols-outlined" data-icon="more_horiz">more_horiz</span>
+<span class="text-[9px] uppercase tracking-widest font-bold">More</span>
+</a>
+</div>
+</nav>
+<!-- FAB Refined -->
+<button class="fixed bottom-24 right-6 md:bottom-12 md:right-12 w-14 h-14 bg-on-surface text-background rounded-full shadow-xl flex items-center justify-center hover:scale-105 transition-transform active:scale-95 z-40">
+<span class="material-symbols-outlined text-2xl" data-icon="add">add</span>
+</button>
+<script>
+    // Update time dynamically
+    function updateTime() {
+        const now = new Date();
+        const options = { hour: '2-digit', minute: '2-digit', hour12: true };
+        const timeStr = now.toLocaleTimeString('en-US', options);
+        const timeElement = document.getElementById('current-time');
+        if(timeElement) timeElement.textContent = timeStr;
+    }
+    setInterval(updateTime, 1000);
+    updateTime();
+
+    // Subtle scroll effects for Alexandria theme
+    window.addEventListener('scroll', () => {
+        const scrollVal = window.scrollY;
+        const opacity = Math.max(0.1, 1 - scrollVal / 500);
+        const header = document.querySelector('header');
+        if(scrollVal > 50) {
+            header.classList.add('shadow-sm');
+        } else {
+            header.classList.remove('shadow-sm');
+        }
+    });
+</script>
+</body></html>

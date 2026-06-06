@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>KSRTC-AI CONNECT | Admin Control Desk</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@0,400;0,700;1,400;1,700&amp;family=Noto+Sans:wght@300;400;500;600&amp;family=Space+Mono&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+              "primary": "#3366cc",
+              "on-primary": "#ffffff",
+              "surface": "#ffffff",
+              "background": "#fdfdfb",
+              "on-background": "#1a1a1a",
+              "outline": "#e0e0dc",
+              "surface-variant": "#f4f4f1",
+              "on-surface-variant": "#5a5a54",
+              "secondary": "#2c2c2c",
+              "accent": "#c5a059"
+            },
+            "borderRadius": {
+              "DEFAULT": "0.25rem",
+              "lg": "0.4rem",
+              "xl": "0.6rem",
+              "full": "9999px"
+            },
+            "spacing": {
+              "margin-desktop": "64px",
+              "margin-mobile": "24px",
+              "gutter": "32px",
+              "unit": "8px",
+              "max-width": "1440px"
+            },
+            "fontFamily": {
+              "serif": ["Noto Serif", "serif"],
+              "sans": ["Noto Sans", "sans-serif"],
+              "mono": ["Space Mono", "monospace"]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        body {
+            background-color: #fdfdfb;
+            color: #1a1a1a;
+            font-family: 'Noto Sans', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        .serif-title { font-family: 'Noto Serif', serif; }
+        .editorial-border { border: 1px solid #e0e0dc; }
+        .executive-shadow { box-shadow: 0 4px 20px -2px rgba(0,0,0,0.05); }
+        .subtle-gradient { background: linear-gradient(180deg, #ffffff 0%, #f9f9f7 100%); }
+        
+        /* Custom scrollbar for editorial feel */
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: #fdfdfb; }
+        ::-webkit-scrollbar-thumb { background: #d1d1cc; }
+        
+        .map-overlay-tint {
+            background: radial-gradient(circle at center, transparent 0%, rgba(253, 253, 251, 0.8) 100%);
+        }
+    </style>
+</head>
+<body class="selection:bg-primary/20 selection:text-primary">
+<!-- Top AppBar: Premium Editorial Navigation -->
+<header class="fixed top-0 w-full z-50 bg-white/90 backdrop-blur-md border-b border-outline h-24 flex justify-between items-center px-6 md:px-margin-desktop">
+<div class="flex items-center gap-8">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-primary text-3xl">directions_bus</span>
+<div class="flex flex-col">
+<h1 class="serif-title text-2xl font-bold tracking-tight leading-none text-secondary">KSRTC-AI</h1>
+<span class="text-[10px] font-bold tracking-[0.2em] text-accent uppercase">Executive Connect</span>
+</div>
+</div>
+<div class="hidden lg:flex items-center gap-10 text-[11px] font-bold tracking-widest text-on-surface-variant/70">
+<a class="text-primary border-b-2 border-primary pb-1" href="#">DASHBOARD</a>
+<a class="hover:text-primary transition-colors" href="#">FLEET INTELLIGENCE</a>
+<a class="hover:text-primary transition-colors" href="#">RESOURCE ARCHIVE</a>
+<a class="hover:text-primary transition-colors" href="#">LOGISTICS</a>
+</div>
+</div>
+<div class="flex items-center gap-6">
+<div class="hidden sm:flex flex-col items-end mr-2">
+<span class="text-[10px] font-bold tracking-widest text-accent uppercase">Administrator</span>
+<span class="text-xs font-serif italic text-on-surface-variant">Command Desk Alpha</span>
+</div>
+<div class="relative">
+<span class="material-symbols-outlined text-secondary cursor-pointer p-2 rounded-full hover:bg-surface-variant transition-colors">notifications</span>
+<span class="absolute top-2 right-2 w-2 h-2 bg-primary rounded-full border-2 border-white"></span>
+</div>
+<div class="w-10 h-10 rounded-full border border-outline overflow-hidden ring-4 ring-surface-variant/50">
+<img alt="Admin Avatar" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDObsT9obIaq2CYYZXB54Oaqy3DiCdaI4XEjXtl_P-V0p6Xnf-gLcloCOeNRqa_xfZsbVdhd2EWkAUeo9hvoCtqV1E9inG-VWUpvtGT7vNeL-juznaDb91nt-8PCF_Hip6-X_r-hhSpoDVBrId0ehVCIjX4aQ72HXLZb0dx8lbYtfbKR_ACaPd1Swa6CZbXzNPYMlxZGv8TZDNWdZdNm58TvqoPTUREAEq7heL0mff9IKPRrWHkuj0uTt3QooxlOGEmY7YgRBJyOwI"/>
+</div>
+</div>
+</header>
+<main class="pt-32 pb-24 px-6 md:px-margin-desktop max-w-[1440px] mx-auto">
+<!-- Header Section -->
+<header class="mb-12">
+<h2 class="serif-title text-4xl font-bold text-secondary mb-2">Operational Overview</h2>
+<p class="text-on-surface-variant font-serif italic border-l-2 border-accent pl-4">Strategic data points for the 24-hour cycle beginning Nov 24, 2023.</p>
+</header>
+<!-- Metrics: Scholarly Insights -->
+<section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 mb-12">
+<div class="editorial-border subtle-gradient p-8 rounded-lg executive-shadow group hover:border-primary transition-colors">
+<div class="flex justify-between items-start mb-6">
+<h3 class="text-[10px] font-bold tracking-[0.2em] text-on-surface-variant uppercase">Daily Bookings</h3>
+<span class="material-symbols-outlined text-primary/40 group-hover:text-primary transition-colors">confirmation_number</span>
+</div>
+<div class="flex items-baseline gap-2 mb-2">
+<span class="serif-title text-4xl font-bold">12,482</span>
+</div>
+<div class="flex items-center gap-2 text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-1 rounded w-fit">
+<span class="material-symbols-outlined text-sm">trending_up</span>
+<span>+12.4% yield</span>
+</div>
+<div class="mt-6 pt-6 border-t border-outline/50">
+<div class="h-1 bg-outline/30 rounded-full overflow-hidden">
+<div class="h-full bg-primary w-[72%]"></div>
+</div>
+<p class="text-[10px] text-on-surface-variant mt-2 font-medium">TARGET: 15,000</p>
+</div>
+</div>
+<div class="editorial-border subtle-gradient p-8 rounded-lg executive-shadow group hover:border-primary transition-colors">
+<div class="flex justify-between items-start mb-6">
+<h3 class="text-[10px] font-bold tracking-[0.2em] text-on-surface-variant uppercase">Ecological Impact</h3>
+<span class="material-symbols-outlined text-emerald-600/40 group-hover:text-emerald-600 transition-colors">eco</span>
+</div>
+<div class="flex items-baseline gap-2 mb-2">
+<span class="serif-title text-4xl font-bold">4,901</span>
+<span class="text-xs font-serif italic text-on-surface-variant">kg CO2</span>
+</div>
+<div class="flex items-center gap-2 text-xs font-medium text-primary">
+<span>Optimized Path Ratio: 0.84</span>
+</div>
+<div class="mt-6 pt-6 border-t border-outline/50">
+<p class="text-[10px] leading-relaxed text-on-surface-variant">Route optimization AI has reduced idle time by 18% across the central sector.</p>
+</div>
+</div>
+<div class="editorial-border subtle-gradient p-8 rounded-lg executive-shadow group hover:border-primary transition-colors">
+<div class="flex justify-between items-start mb-6">
+<h3 class="text-[10px] font-bold tracking-[0.2em] text-on-surface-variant uppercase">Service Fidelity</h3>
+<span class="material-symbols-outlined text-accent/40 group-hover:text-accent transition-colors">grade</span>
+</div>
+<div class="flex items-baseline gap-2 mb-2">
+<span class="serif-title text-4xl font-bold">4.8</span>
+<span class="text-xl text-on-surface-variant/30">/ 5.0</span>
+</div>
+<div class="flex items-center gap-2 text-xs font-medium text-accent">
+<span>98% Positive Sentiment</span>
+</div>
+<div class="mt-6 pt-6 border-t border-outline/50 flex gap-1">
+<span class="material-symbols-outlined text-accent text-sm" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-accent text-sm" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-accent text-sm" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-accent text-sm" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-accent text-sm" style="font-variation-settings: 'FILL' 0.5;">star</span>
+</div>
+</div>
+<div class="editorial-border subtle-gradient p-8 rounded-lg executive-shadow group hover:border-primary transition-colors">
+<div class="flex justify-between items-start mb-6">
+<h3 class="text-[10px] font-bold tracking-[0.2em] text-on-surface-variant uppercase">Critical Alerts</h3>
+<span class="material-symbols-outlined text-red-600/40 group-hover:text-red-600 transition-colors">warning</span>
+</div>
+<div class="flex items-baseline gap-2 mb-2">
+<span class="serif-title text-4xl font-bold text-red-700">07</span>
+</div>
+<div class="flex items-center gap-2 text-xs font-medium text-red-600">
+<span class="w-1.5 h-1.5 bg-red-600 rounded-full animate-pulse"></span>
+<span>Immediate Action Required</span>
+</div>
+<div class="mt-6 pt-6 border-t border-outline/50">
+<button class="text-[10px] font-bold tracking-widest text-primary uppercase hover:underline">Review Incident Log</button>
+</div>
+</div>
+</section>
+<!-- Main Content: Refined Hierarchy -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+<!-- Fleet Map: High-End Geography -->
+<section class="lg:col-span-8 flex flex-col gap-6">
+<div class="flex justify-between items-end border-b border-outline pb-4">
+<div>
+<h3 class="serif-title text-2xl font-bold text-secondary">Fleet Distribution</h3>
+<p class="text-xs text-on-surface-variant font-serif italic">Real-time vectoring: Kerala Regional Grid</p>
+</div>
+<div class="flex gap-4 mb-1">
+<div class="flex items-center gap-2 text-[10px] font-bold tracking-widest text-on-surface-variant">
+<span class="w-2 h-2 bg-primary rounded-full"></span> SUPER FAST
+                    </div>
+<div class="flex items-center gap-2 text-[10px] font-bold tracking-widest text-on-surface-variant">
+<span class="w-2 h-2 bg-accent rounded-full"></span> AC SWIFT
+                    </div>
+</div>
+</div>
+<div class="editorial-border rounded-lg overflow-hidden h-[540px] relative executive-shadow bg-surface-variant">
+<img class="w-full h-full object-cover opacity-60 mix-blend-multiply" data-alt="A clean, light-mode architectural map of Kerala with minimalist lines" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC7D2j0aNPrYiviAqTw9EJe6C5X8hr3bV6XgQjDAmFp6WDBkt9trBo3tNgRubcBEtmmQkLLMMBX8Q2MaQ5bqK_v85QV3MYGgjqjWi3xGl8bMgRyFHsODgu4IDAmfdQF4q08_iwGy6ID7RSMFEZtsmh0YF4jjipWf-HvSIKHgTIzCwIFTCayXnhBXP9ORaT2qzELwrcmccxH1-kwxxvjDr8XuWzNv21ZAjrkZKv4_ks4PAIy44nrVJCRnf0_Av2-37QhZqEYxCYKg0g"/>
+<div class="absolute inset-0 map-overlay-tint"></div>
+<!-- Fleet Points -->
+<div class="absolute top-[30%] left-[42%] group">
+<div class="relative flex items-center justify-center">
+<div class="absolute w-8 h-8 bg-primary/20 rounded-full animate-ping"></div>
+<span class="material-symbols-outlined text-primary bg-white rounded-full p-1.5 border border-primary shadow-lg cursor-pointer">directions_bus</span>
+</div>
+<div class="absolute left-full ml-3 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-all bg-white border border-outline p-4 rounded executive-shadow z-10 w-48">
+<p class="text-[10px] font-bold text-accent uppercase tracking-widest mb-1">RSE 121</p>
+<p class="serif-title font-bold text-sm text-secondary">Trivandrum → Ernakulam</p>
+<div class="mt-2 text-[10px] text-on-surface-variant">Speed: 42 km/h | Load: 88%</div>
+</div>
+</div>
+<div class="absolute top-[55%] left-[35%] group">
+<div class="relative flex items-center justify-center">
+<span class="material-symbols-outlined text-accent bg-white rounded-full p-1.5 border border-accent shadow-lg cursor-pointer">directions_bus</span>
+</div>
+</div>
+<!-- Network Load Badge -->
+<div class="absolute bottom-6 right-6 bg-white border border-outline p-6 executive-shadow rounded-lg min-w-[200px]">
+<h4 class="text-[10px] font-bold tracking-widest text-on-surface-variant uppercase mb-4">Grid Capacity</h4>
+<div class="flex items-end gap-2 mb-1">
+<span class="serif-title text-3xl font-bold">82%</span>
+<span class="text-emerald-600 text-[10px] font-bold mb-1">OPTIMAL</span>
+</div>
+<p class="text-[10px] text-on-surface-variant font-serif italic">Last sync: 2 min ago</p>
+</div>
+</div>
+</section>
+<!-- Registry: Editorial List -->
+<section class="lg:col-span-4 flex flex-col gap-6">
+<div class="flex justify-between items-end border-b border-outline pb-4">
+<h3 class="serif-title text-2xl font-bold text-secondary">Resource Registry</h3>
+<span class="material-symbols-outlined text-on-surface-variant cursor-pointer hover:text-primary">more_horiz</span>
+</div>
+<div class="editorial-border rounded-lg overflow-hidden flex flex-col executive-shadow bg-white h-[540px]">
+<div class="flex border-b border-outline">
+<button class="flex-1 py-4 text-[10px] font-bold tracking-widest text-primary border-b-2 border-primary bg-surface-variant/30">LOST &amp; FOUND</button>
+<button class="flex-1 py-4 text-[10px] font-bold tracking-widest text-on-surface-variant/60 hover:text-primary transition-colors">STAFF LOGS</button>
+</div>
+<div class="flex-grow overflow-y-auto p-4 space-y-4">
+<div class="p-5 border border-outline/50 rounded-lg hover:border-accent transition-all cursor-pointer group">
+<div class="flex justify-between items-start mb-2">
+<h4 class="font-serif font-bold text-secondary">Black Leather Wallet</h4>
+<span class="material-symbols-outlined text-on-surface-variant text-sm opacity-0 group-hover:opacity-100 transition-opacity">open_in_new</span>
+</div>
+<div class="flex flex-wrap gap-x-4 gap-y-1">
+<span class="text-[10px] font-bold text-accent uppercase">#LF-8821</span>
+<span class="text-[10px] font-medium text-on-surface-variant italic font-serif">Route: TVM-KKD</span>
+</div>
+</div>
+<div class="p-5 border border-outline/50 rounded-lg bg-surface-variant/30 opacity-60">
+<div class="flex justify-between items-start mb-2">
+<h4 class="font-serif font-bold text-secondary">Apple Smart Watch</h4>
+<span class="text-[9px] font-bold tracking-widest bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded">CLAIMED</span>
+</div>
+<div class="flex flex-wrap gap-x-4 gap-y-1">
+<span class="text-[10px] font-bold text-accent/50 uppercase">#LF-8790</span>
+<span class="text-[10px] font-medium text-on-surface-variant italic font-serif">Route: TCR-EKM</span>
+</div>
+</div>
+<div class="p-5 border border-outline/50 rounded-lg hover:border-accent transition-all cursor-pointer group">
+<div class="flex justify-between items-start mb-2">
+<h4 class="font-serif font-bold text-secondary">Red Umbrella</h4>
+<span class="material-symbols-outlined text-on-surface-variant text-sm opacity-0 group-hover:opacity-100 transition-opacity">open_in_new</span>
+</div>
+<div class="flex flex-wrap gap-x-4 gap-y-1">
+<span class="text-[10px] font-bold text-accent uppercase">#LF-8825</span>
+<span class="text-[10px] font-medium text-on-surface-variant italic font-serif">Route: ALY-TVM</span>
+</div>
+</div>
+</div>
+<div class="p-6 border-t border-outline bg-surface-variant/10">
+<button class="w-full py-4 bg-secondary text-white text-[10px] font-bold tracking-[0.2em] uppercase rounded hover:bg-primary transition-colors shadow-lg">New Registry Entry</button>
+</div>
+</div>
+</section>
+</div>
+<!-- Passenger Manifest: The Premium Table -->
+<section class="mt-16">
+<div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 mb-8 border-b border-outline pb-6">
+<div>
+<div class="flex items-center gap-3 mb-2">
+<span class="material-symbols-outlined text-primary">groups</span>
+<h3 class="serif-title text-3xl font-bold text-secondary">Passenger Manifest</h3>
+</div>
+<p class="text-sm text-on-surface-variant font-serif italic pl-9">Detailed ledger of active transits and bookings.</p>
+</div>
+<div class="flex gap-4 w-full md:w-auto">
+<div class="relative flex-grow md:w-64">
+<input class="w-full bg-white border border-outline rounded-lg pl-10 pr-4 py-3 text-sm focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all placeholder:text-on-surface-variant/40" placeholder="Search by PNR..." type="text"/>
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant/50 text-xl">search</span>
+</div>
+<button class="editorial-border px-6 py-3 rounded-lg text-[10px] font-bold tracking-widest text-on-surface-variant uppercase flex items-center gap-2 hover:bg-white hover:executive-shadow transition-all bg-surface-variant/20">
+<span class="material-symbols-outlined text-sm">filter_list</span> Filter
+                </button>
+</div>
+</div>
+<div class="editorial-border rounded-lg overflow-hidden executive-shadow bg-white">
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-variant/50 border-b border-outline">
+<th class="px-8 py-5 text-[10px] font-bold tracking-[0.2em] text-on-surface-variant uppercase">PNR IDENTIFIER</th>
+<th class="px-8 py-5 text-[10px] font-bold tracking-[0.2em] text-on-surface-variant uppercase">ROUTE &amp; CLASS</th>
+<th class="px-8 py-5 text-[10px] font-bold tracking-[0.2em] text-on-surface-variant uppercase text-right">FARE (₹)</th>
+<th class="px-8 py-5 text-[10px] font-bold tracking-[0.2em] text-on-surface-variant uppercase">DISPATCH TIME</th>
+<th class="px-8 py-5 text-[10px] font-bold tracking-[0.2em] text-on-surface-variant uppercase text-center">STATUS</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline/50">
+<tr class="hover:bg-surface-variant/20 transition-colors group">
+<td class="px-8 py-6">
+<span class="font-mono text-primary font-bold text-sm">KSRTC-99812A</span>
+</td>
+<td class="px-8 py-6">
+<div class="font-serif text-sm font-bold text-secondary">Trivandrum → Ernakulam</div>
+<div class="text-[10px] font-bold text-accent uppercase tracking-wider mt-0.5">Super Fast | Bus RSE 121</div>
+</td>
+<td class="px-8 py-6 text-right font-serif font-bold text-secondary">342.00</td>
+<td class="px-8 py-6">
+<div class="text-[10px] font-bold tracking-widest text-on-surface-variant">24 NOV 2023</div>
+<div class="text-[10px] text-on-surface-variant/60">14:22:11</div>
+</td>
+<td class="px-8 py-6 text-center">
+<span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold tracking-widest border border-emerald-100">CONFIRMED</span>
+</td>
+</tr>
+<tr class="hover:bg-surface-variant/20 transition-colors group">
+<td class="px-8 py-6">
+<span class="font-mono text-primary font-bold text-sm">KSRTC-99815B</span>
+</td>
+<td class="px-8 py-6">
+<div class="font-serif text-sm font-bold text-secondary">Kozhikode → Kasaragod</div>
+<div class="text-[10px] font-bold text-accent uppercase tracking-wider mt-0.5">AC Swift | Bus KS 442</div>
+</td>
+<td class="px-8 py-6 text-right font-serif font-bold text-secondary">560.50</td>
+<td class="px-8 py-6">
+<div class="text-[10px] font-bold tracking-widest text-on-surface-variant">24 NOV 2023</div>
+<div class="text-[10px] text-on-surface-variant/60">14:15:02</div>
+</td>
+<td class="px-8 py-6 text-center">
+<span class="px-3 py-1 rounded-full bg-primary/10 text-primary text-[10px] font-bold tracking-widest border border-primary/20">BOARDED</span>
+</td>
+</tr>
+<tr class="hover:bg-surface-variant/20 transition-colors group">
+<td class="px-8 py-6">
+<span class="font-mono text-primary font-bold text-sm">KSRTC-99817C</span>
+</td>
+<td class="px-8 py-6">
+<div class="font-serif text-sm font-bold text-secondary">Palakkad → Thrissur</div>
+<div class="text-[10px] font-bold text-accent uppercase tracking-wider mt-0.5">Ordinary | Bus RRD 881</div>
+</td>
+<td class="px-8 py-6 text-right font-serif font-bold text-secondary">112.00</td>
+<td class="px-8 py-6">
+<div class="text-[10px] font-bold tracking-widest text-on-surface-variant">24 NOV 2023</div>
+<div class="text-[10px] text-on-surface-variant/60">14:10:45</div>
+</td>
+<td class="px-8 py-6 text-center">
+<span class="px-3 py-1 rounded-full bg-on-surface-variant/10 text-on-surface-variant/60 text-[10px] font-bold tracking-widest border border-outline">CANCELLED</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Pagination: Editorial Minimalism -->
+<div class="px-8 py-6 flex justify-between items-center border-t border-outline bg-surface-variant/20">
+<p class="text-[10px] font-bold tracking-widest text-on-surface-variant uppercase">Displaying archival entries 1 — 10 of 1,280</p>
+<div class="flex items-center gap-4 text-[11px] font-bold">
+<button class="p-2 hover:text-primary transition-colors disabled:opacity-30" disabled="">
+<span class="material-symbols-outlined text-base">chevron_left</span>
+</button>
+<span class="text-primary border-b border-primary">01</span>
+<span class="text-on-surface-variant/40 hover:text-primary cursor-pointer transition-colors">02</span>
+<span class="text-on-surface-variant/40 hover:text-primary cursor-pointer transition-colors">03</span>
+<button class="p-2 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-base">chevron_right</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- Bottom NavBar (Mobile Only) -->
+<nav class="md:hidden fixed bottom-0 w-full bg-white/90 backdrop-blur-xl border-t border-outline flex justify-around items-center h-20 pb-safe px-4 z-50">
+<a class="flex flex-col items-center justify-center text-primary px-3 py-1" href="#">
+<span class="material-symbols-outlined text-2xl" style="font-variation-settings: 'FILL' 1;">dashboard</span>
+<span class="text-[9px] font-bold tracking-widest uppercase mt-1">Dash</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant/60" href="#">
+<span class="material-symbols-outlined text-2xl">confirmation_number</span>
+<span class="text-[9px] font-bold tracking-widest uppercase mt-1">Tickets</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant/60" href="#">
+<span class="material-symbols-outlined text-2xl">map</span>
+<span class="text-[9px] font-bold tracking-widest uppercase mt-1">Fleet</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant/60" href="#">
+<span class="material-symbols-outlined text-2xl">archive</span>
+<span class="text-[9px] font-bold tracking-widest uppercase mt-1">Logs</span>
+</a>
+</nav>
+<script>
+    // Micro-interactions for table rows - subtle feedback
+    document.querySelectorAll('tbody tr').forEach(row => {
+        row.addEventListener('mouseenter', () => {
+            row.style.transform = 'translateX(4px)';
+            row.style.transition = 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1)';
+        });
+        row.addEventListener('mouseleave', () => {
+            row.style.transform = 'translateX(0)';
+        });
+    });
+
+    // Subtle parallax effect for the map on scroll
+    window.addEventListener('scroll', () => {
+        const scrolled = window.pageYOffset;
+        const mapImg = document.querySelector('section img');
+        if(mapImg) {
+            mapImg.style.transform = `translateY(${scrolled * 0.05}px)`;
+        }
+    });
+</script>
+</body></html>
