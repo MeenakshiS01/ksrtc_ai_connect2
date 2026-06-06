@@ -23,27 +23,8 @@ const calculateDistanceKm = (o, d) => {
 
 const generateRouteWaypoints = (origin, dest) => {
   if (!origin || !dest) return [];
-  const minLat = Math.min(origin.lat, dest.lat);
-  const maxLat = Math.max(origin.lat, dest.lat);
-  const minLng = Math.min(origin.lng, dest.lng);
-  const maxLng = Math.max(origin.lng, dest.lng);
-
-  // Filter 3 depots roughly in between
-  const midDepots = DEPOT_LIST.filter(
-    (d) =>
-      d.id !== origin.id &&
-      d.id !== dest.id &&
-      d.lat >= minLat - 0.1 &&
-      d.lat <= maxLat + 0.1 &&
-      d.lng >= minLng - 0.1 &&
-      d.lng <= maxLng + 0.1
-  )
-    .slice(0, 3)
-    .sort((a, b) => {
-      return Math.abs(a.lat - origin.lat) - Math.abs(b.lat - origin.lat);
-    });
-
-  return [origin, ...midDepots, dest];
+  // Use the booked origin and destination only so live tracking stops match the actual route.
+  return [origin, dest];
 };
 
 const RESTAURANT_PARTNERS = [
@@ -64,6 +45,68 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     if (lang === "BN") return item.nameBn || item.name;
     return item.name;
   };
+
+  const parseTimeToMinutes = (timeString) => {
+    if (!timeString) return 0;
+    const [hours, minutes] = timeString.split(":").map((val) => parseInt(val, 10));
+    return (Number.isFinite(hours) ? hours : 0) * 60 + (Number.isFinite(minutes) ? minutes : 0);
+  };
+
+  // Return current date/time parts in IST (Asia/Kolkata)
+  const getNowISTParts = () => {
+    const fmt = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    });
+    const parts = fmt.formatToParts(new Date());
+    const find = (type) => parts.find((p) => p.type === type)?.value || "00";
+    return {
+      year: Number(find("year")),
+      month: Number(find("month")),
+      day: Number(find("day")),
+      hour: Number(find("hour")),
+      minute: Number(find("minute"))
+    };
+  };
+
+  const isSameDate = (dateString) => {
+    if (!dateString) return false;
+    const [y, m, d] = dateString.split("-").map((v) => Number(v));
+    const now = getNowISTParts();
+    return y === now.year && m === now.month && d === now.day;
+  };
+
+  const getNowMinutes = () => {
+    const now = getNowISTParts();
+    return now.hour * 60 + now.minute;
+  };
+
+  const getNowTimeString = () => {
+    const now = getNowISTParts();
+    const hh = String(now.hour).padStart(2, "0");
+    const mm = String(now.minute).padStart(2, "0");
+    return `${hh}:${mm}`;
+  };
+  const [searchStartMinutes, setSearchStartMinutes] = useState(getNowMinutes());
+
+  const getSearchStartMinutes = () => {
+    if (!searchDate || !isSameDate(searchDate)) {
+      return parseTimeToMinutes(searchTime);
+    }
+    return searchStartMinutes;
+  };
+
+  const canBoardBus = (bus) => {
+    if (!bus) return false;
+    const departMinutes = parseTimeToMinutes(bus.depTime);
+    return departMinutes >= getSearchStartMinutes();
+  };
+
   const [theme, setTheme] = useState(() =>
     appTheme ? appTheme : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
   );
@@ -100,6 +143,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     const today = new Date();
     return today.toISOString().split("T")[0];
   });
+  const [searchTime, setSearchTime] = useState(() => getNowTimeString());
 
   const [userLocation, setUserLocation] = useState(null);
   const [nearbyDepots, setNearbyDepots] = useState([]);
@@ -226,6 +270,14 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
   const handleSearch = (e) => {
     e.preventDefault();
     if (!origin || !destination) return;
+
+    // Lock the search start to the current IST time when searching for today,
+    // otherwise use the selected searchTime for future dates.
+    if (isSameDate(searchDate)) {
+      setSearchStartMinutes(getNowMinutes());
+    } else {
+      setSearchStartMinutes(parseTimeToMinutes(searchTime));
+    }
 
     const distance = calculateDistanceKm(origin, destination);
 
@@ -413,8 +465,12 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
       pnr,
       origin: origin.name,
       originMl: origin.nameMl,
+      originLat: origin.lat,
+      originLng: origin.lng,
       destination: destination.name,
       destinationMl: destination.nameMl,
+      destinationLat: destination.lat,
+      destinationLng: destination.lng,
       busName: selectedBus.fleet.name,
       busId: selectedBus.id,
       seats: selectedSeats.join(", "),
@@ -425,7 +481,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
       fare: finalAmount,
       date: searchDate,
       time: selectedBus.depTime,
-      waypoints: selectedBus.waypoints || [],
+      waypoints: [origin, destination],
       speed: (selectedBus.fleet.speedMin + selectedBus.fleet.speedMax) / 2,
       co2Saved: parseFloat((selectedBus.co2Saved * selectedSeats.length).toFixed(1))
     };
@@ -645,9 +701,9 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                   )}
                 </div>
 
-                {/* Date + Passenger row */}
-                <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
-                  <div style={{ flex: 1, display: "flex", alignItems: "center", border: "0.5px solid var(--border-muted)", borderRadius: "var(--radius-pill)", padding: "0 12px", height: "36px" }}>
+                {/* Date, Time and Passenger row */}
+                <div style={{ display: "flex", gap: "8px", marginTop: "8px", flexWrap: "wrap" }}>
+                  <div style={{ flex: 1, minWidth: "160px", display: "flex", alignItems: "center", border: "0.5px solid var(--border-muted)", borderRadius: "var(--radius-pill)", padding: "0 12px", height: "36px" }}>
                     <Calendar size={14} style={{ marginRight: "6px", color: "var(--ksrtc-red)" }} />
                     <input
                       type="date"
@@ -657,7 +713,18 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                       style={{ background: "none", border: "none", color: "var(--text-primary)", outline: "none", width: "100%", fontSize: "12px", height: "100%", padding: 0 }}
                     />
                   </div>
-                  <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "space-between", border: "0.5px solid var(--border-muted)", borderRadius: "var(--radius-pill)", padding: "0 6px", height: "36px", gap: "4px" }}>
+                  <div style={{ flex: 1, minWidth: "140px", display: "flex", alignItems: "center", border: "0.5px solid var(--border-muted)", borderRadius: "var(--radius-pill)", padding: "0 12px", height: "36px", gap: "6px" }}>
+                    <Clock size={14} style={{ marginRight: "6px", color: "var(--ksrtc-red)" }} />
+                    <input
+                      type="time"
+                      aria-label={t("departure_time")}
+                      title={t("departure_time")}
+                      value={searchTime}
+                      onChange={(e) => setSearchTime(e.target.value)}
+                      style={{ background: "none", border: "none", color: "var(--text-primary)", outline: "none", width: "100%", fontSize: "12px", height: "100%", padding: 0 }}
+                    />
+                  </div>
+                  <div style={{ flex: 1, minWidth: "160px", display: "flex", alignItems: "center", justifyContent: "space-between", border: "0.5px solid var(--border-muted)", borderRadius: "var(--radius-pill)", padding: "0 10px", height: "36px" }}>
                     <button
                       type="button"
                       onClick={() => {
@@ -666,36 +733,33 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                         setPassengerCountInput(String(next));
                       }}
                       aria-label="Decrease passenger count"
-                      style={{ width: "26px", height: "26px", borderRadius: "50%", border: "1px solid var(--border-muted)", background: "none", color: "var(--text-primary)", cursor: "pointer", fontSize: "14px", padding: 0 }}
+                      style={{ width: "28px", height: "28px", borderRadius: "50%", border: "1px solid var(--border-muted)", background: "none", color: "var(--text-primary)", cursor: "pointer", fontSize: "14px", padding: 0 }}
                     >
                       -
                     </button>
-                    <div style={{ display: "flex", alignItems: "center", gap: "3px", fontSize: "11px", color: "var(--text-secondary)", whiteSpace: "nowrap", flex: 1, justifyContent: "center" }}>
-                      <Users size={12} color="var(--ksrtc-red)" />
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        value={passengerCountInput}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          if (/^\d*$/.test(raw)) {
-                            setPassengerCountInput(raw);
-                          }
-                        }}
-                        onBlur={() => {
-                          if (!passengerCountInput) {
-                            setPassengerCountInput(String(passengerCount));
-                            return;
-                          }
-                          const value = Math.max(1, Math.min(6, Number(passengerCountInput)));
-                          setPassengerCount(value);
-                          setPassengerCountInput(String(value));
-                        }}
-                        style={{ width: "28px", textAlign: "center", border: "none", background: "none", color: "var(--text-secondary)", fontSize: "11px", outline: "none", padding: "0 2px" }}
-                        aria-label="Passenger count"
-                      />
-                    </div>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={passengerCountInput}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (/^\d*$/.test(raw)) {
+                          setPassengerCountInput(raw);
+                        }
+                      }}
+                      onBlur={() => {
+                        if (!passengerCountInput) {
+                          setPassengerCountInput(String(passengerCount));
+                          return;
+                        }
+                        const value = Math.max(1, Math.min(6, Number(passengerCountInput)));
+                        setPassengerCount(value);
+                        setPassengerCountInput(String(value));
+                      }}
+                      style={{ width: "36px", textAlign: "center", border: "none", background: "none", color: "var(--text-secondary)", fontSize: "11px", outline: "none", padding: "0" }}
+                      aria-label="Passenger count"
+                    />
                     <button
                       type="button"
                       onClick={() => {
@@ -704,7 +768,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                         setPassengerCountInput(String(next));
                       }}
                       aria-label="Increase passenger count"
-                      style={{ width: "26px", height: "26px", borderRadius: "50%", border: "1px solid var(--border-muted)", background: "none", color: "var(--text-primary)", cursor: "pointer", fontSize: "14px", padding: 0 }}
+                      style={{ width: "28px", height: "28px", borderRadius: "50%", border: "1px solid var(--border-muted)", background: "none", color: "var(--text-primary)", cursor: "pointer", fontSize: "14px", padding: 0 }}
                     >
                       +
                     </button>
@@ -830,6 +894,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
             <div style={{ marginTop: "16px", display: "flex", flexDirection: "column", gap: "12px" }}>
               <h3 className="section-title" style={{ fontSize: "14px", borderBottom: "0.5px solid var(--border)", paddingBottom: "6px" }}>{t("available_fleet_schedules")}</h3>
               {buses.filter(bus => {
+                if (!canBoardBus(bus)) return false;
                 if (selectedBusType === "All") return true;
                 if (selectedBusType === "SWIFT") return bus.fleet.swift;
                 if (selectedBusType === "Sleeper") return bus.fleet.layout.toLowerCase().includes("sleeper") || bus.fleet.name.toLowerCase().includes("sleeper");
@@ -837,9 +902,10 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                 if (selectedBusType === "Ordinary") return bus.fleet.id === "ordinary";
                 return true;
               }).length === 0 ? (
-                <div style={{ textAlign: "center", color: "var(--text-muted)", padding: "20px" }}>{t("no_buses_active")}</div>
+                <div style={{ textAlign: "center", color: "var(--text-muted)", padding: "20px" }}>{t("no_boardable_buses")}</div>
               ) : (
                 buses.filter(bus => {
+                  if (!canBoardBus(bus)) return false;
                   if (selectedBusType === "All") return true;
                   if (selectedBusType === "SWIFT") return bus.fleet.swift;
                   if (selectedBusType === "Sleeper") return bus.fleet.layout.toLowerCase().includes("sleeper") || bus.fleet.name.toLowerCase().includes("sleeper");

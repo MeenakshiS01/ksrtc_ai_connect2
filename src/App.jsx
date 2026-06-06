@@ -83,17 +83,30 @@ function AppContent() {
     // Inject window.storage interface
     window.storage = window.localStorage;
 
-    // Load initial tickets from local storage
-    const loadTickets = () => {
+    const loadTickets = async () => {
+      try {
+        const response = await fetch("/api/bookings");
+        if (response.ok) {
+          const tickets = await response.json();
+          if (Array.isArray(tickets) && tickets.length > 0) {
+            setMyTickets(tickets);
+            setActiveBus(tickets[0]);
+            return;
+          }
+        }
+      } catch (error) {
+        console.warn("Booking backend load failed", error);
+      }
+
       const tickets = JSON.parse(localStorage.getItem("ksrtc_bookings") || "[]");
       setMyTickets(tickets);
       if (tickets.length > 0) {
-        // Set the most recent booked bus as default tracked bus
         setActiveBus(tickets[0]);
       }
     };
+
     loadTickets();
-  }, [activeTab]);
+  }, []);
 
   // Sync URL hash routing for `/admin` gate
   useEffect(() => {
@@ -130,6 +143,21 @@ function AppContent() {
     setMyTickets((prev) => [ticket, ...prev]);
     setActiveBus(ticket);
     setActiveTab("tickets");
+
+    (async () => {
+      try {
+        const response = await fetch("/api/bookings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(ticket)
+        });
+        if (!response.ok) {
+          throw new Error("Booking save failed");
+        }
+      } catch (error) {
+        console.warn("Booking backend save failed", error);
+      }
+    })();
   };
 
   const handleSetTrackBus = (bus) => {

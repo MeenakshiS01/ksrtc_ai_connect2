@@ -22,6 +22,10 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
   const [showToast, setShowToast] = useState(false);
   const [notifyingConductor, setNotifyingConductor] = useState(false);
   const [conductorNotified, setConductorNotified] = useState(false);
+  const [routeFromBackend, setRouteFromBackend] = useState(null);
+  const [routeError, setRouteError] = useState(null);
+
+  const isTrackEnabled = activeBus && (activeBus.pnr || activeBus.busId);
 
   // Fallback route waypoints if activeBus doesn't have them
   const defaultWaypoints = [
@@ -34,11 +38,46 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
     DEPOT_LIST.find(d => d.id === "kalpetta")
   ].filter(Boolean);
 
-  const routeWaypoints = activeBus && activeBus.waypoints && activeBus.waypoints.length > 0
-    ? activeBus.waypoints
-    : defaultWaypoints;
+  const routeWaypoints = routeFromBackend && routeFromBackend.routeWaypoints && routeFromBackend.routeWaypoints.length > 0
+    ? routeFromBackend.routeWaypoints
+    : activeBus && activeBus.waypoints && activeBus.waypoints.length > 0
+      ? activeBus.waypoints
+      : defaultWaypoints;
 
   const busSpeedKmph = activeBus && activeBus.fleet ? (activeBus.fleet.speedMin + activeBus.fleet.speedMax) / 2 : 65;
+
+  useEffect(() => {
+    let active = true;
+    if (!activeBus || !activeBus.pnr) {
+      setRouteFromBackend(null);
+      setRouteError(null);
+      return;
+    }
+
+    const loadRoute = async () => {
+      try {
+        const response = await fetch(`/api/track/${activeBus.pnr}`);
+        if (!active) return;
+        if (!response.ok) {
+          throw new Error(`Track endpoint returned ${response.status}`);
+        }
+        const data = await response.json();
+        setRouteFromBackend(data);
+        setRouteError(null);
+      } catch (error) {
+        if (!active) return;
+        console.warn("Failed to load backend route data", error);
+        setRouteFromBackend(null);
+        setRouteError("Unable to load backend tracking data.");
+      }
+    };
+
+    loadRoute();
+
+    return () => {
+      active = false;
+    };
+  }, [activeBus?.pnr]);
 
   // Execute tracker hook simulation
   const {
@@ -50,6 +89,19 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
     eta,
     currentWaypointIdx
   } = useKSRTCTracker(routeWaypoints, busSpeedKmph, true);
+
+  if (!isTrackEnabled) {
+    return (
+      <div style={{ padding: "24px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flex: 1, minHeight: "280px" }}>
+        <div style={{ maxWidth: "420px", textAlign: "center", padding: "20px", borderRadius: "18px", border: "1px solid var(--border)", backgroundColor: "var(--surface-2)" }}>
+          <h2 style={{ margin: 0, fontSize: "18px", color: "var(--text-primary)", fontWeight: 700 }}>Live Tracking Locked</h2>
+          <p style={{ marginTop: "10px", fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.6 }}>
+            Live bus tracking is available only after you book a ticket. Complete your booking and then tap the Track Live Bus button to follow the vehicle.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   // User location hook
   useEffect(() => {
@@ -176,6 +228,13 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
         <div className="glass" style={{ position: "absolute", top: 70, left: 16, right: 16, zIndex: 99, padding: "10px 14px", borderRadius: "8px", border: "1px solid var(--kasavu-gold)", color: "#FFFFFF", fontSize: "12px", display: "flex", alignItems: "center", gap: 10 }}>
           <Shield size={16} color="var(--kasavu-gold)" className="pulse-amber" style={{ borderRadius: "50%" }} />
           <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {routeError && (
+        <div className="glass" style={{ position: "absolute", top: 130, left: 16, right: 16, zIndex: 99, padding: "10px 14px", borderRadius: "8px", border: "1px solid rgba(255,153,0,0.6)", backgroundColor: "rgba(255, 236, 179, 0.95)", color: "#5a3e00", fontSize: "12px", display: "flex", alignItems: "center", gap: 10 }}>
+          <AlertTriangle size={16} color="#b45309" />
+          <span>{routeError}</span>
         </div>
       )}
 
