@@ -281,12 +281,17 @@ function AppContent() {
                       <span className="font-mono" style={{ color: "var(--muted)" }}>{ticket.date}</span>
                     </div>
 
-                    <div style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "12px", color: "var(--ivory)" }}>
-                      <div><strong>Route:</strong> {t.origin} → {t.destination}</div>
-                      <div><strong>Class:</strong> {t.busName}</div>
-                      <div><strong>Passenger:</strong> {t.passenger} ({t.age})</div>
-                      <div><strong>Seat(s):</strong> {t.seats}</div>
-                      <div style={{ color: "var(--kasavu-light)", fontWeight: "bold" }}>Amount Paid: ₹{t.fare}</div>
+                    <div style={{ display: "flex", gap: "14px", flexWrap: "wrap" }}>
+                      <div style={{ flex: 1, minWidth: "220px", display: "flex", flexDirection: "column", gap: 3, fontSize: "12px", color: "var(--ivory)" }}>
+                        <div><strong>Route:</strong> {ticket.origin} → {ticket.destination}</div>
+                        <div><strong>Class:</strong> {ticket.busName}</div>
+                        <div><strong>Passenger:</strong> {ticket.passenger} ({ticket.age})</div>
+                        <div><strong>Seat(s):</strong> {ticket.seats}</div>
+                        <div style={{ color: "var(--kasavu-light)", fontWeight: "bold" }}>Amount Paid: ₹{ticket.fare}</div>
+                      </div>
+                      <div style={{ minWidth: "110px", display: "flex", justifyContent: "center", alignItems: "center" }}>
+                        <img src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(`PNR:${ticket.pnr}|${ticket.origin}→${ticket.destination}|${ticket.date} ${ticket.time}`)}`} alt={`Ticket QR ${ticket.pnr}`} style={{ width: "100px", height: "100px", objectFit: "cover", borderRadius: "10px", border: "1px solid var(--border)" }} />
+                      </div>
                     </div>
 
                     <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
@@ -297,7 +302,7 @@ function AppContent() {
                         {t("track_live_bus")}
                       </button>
                       <button className="btn-primary" style={{ flex: 1, padding: "5px", fontSize: "11px" }} onClick={() => {
-                        const shareText = `🎟️ KSRTC Digital Ticket Pass\nPNR: ${t.pnr}\nPassenger: ${t.passenger}\nSeats: ${t.seats}\nRoute: ${t.origin} → ${t.destination}\nDate: ${t.date} ${t.time}\n🌱 Eco-Impact: +${t.co2Saved || (120 * 0.12).toFixed(1)}kg CO₂ Saved!`;
+                        const shareText = `🎟️ KSRTC Digital Ticket Pass\nPNR: ${ticket.pnr}\nPassenger: ${ticket.passenger}\nSeats: ${ticket.seats}\nRoute: ${ticket.origin} → ${ticket.destination}\nDate: ${ticket.date} ${ticket.time}\n🌱 Eco-Impact: +${ticket.co2Saved || (120 * 0.12).toFixed(1)}kg CO₂ Saved!`;
                         if (navigator.share) {
                           navigator.share({
                             title: `KSRTC Ticket PNR ${ticket.pnr}`,
@@ -306,12 +311,12 @@ function AppContent() {
                           }).catch(() => {
                             navigator.clipboard.writeText(shareText)
                               .then(() => alert(`🎟️ Ticket PNR ${ticket.pnr} copied to clipboard!`))
-                              .catch(() => alert(`PNR: ${t.pnr}`));
+                              .catch(() => alert(`PNR: ${ticket.pnr}`));
                           });
                         } else {
                           navigator.clipboard.writeText(shareText)
-                            .then(() => alert(`🎟️ Ticket PNR ${t.pnr} copied to clipboard!`))
-                            .catch(() => alert(`PNR: ${t.pnr}`));
+                            .then(() => alert(`🎟️ Ticket PNR ${ticket.pnr} copied to clipboard!`))
+                            .catch(() => alert(`PNR: ${ticket.pnr}`));
                         }
                       }}>
                         Share Ticket

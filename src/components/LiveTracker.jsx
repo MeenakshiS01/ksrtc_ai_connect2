@@ -3,6 +3,7 @@ import { Compass, Navigation, Bell, AlertTriangle, CloudRain, Shield, Target, Us
 import { useTranslation } from "../i18n";
 import KSRTCMap, { getSvgCoords, DEFAULT_CENTER } from "./KSRTCMap";
 import { useKSRTCTracker, computeDistance } from "../hooks/useKSRTCTracker";
+import { useDirectionsRoute } from "../hooks/useDirectionsRoute";
 import { DEPOT_LIST } from "../data/depots";
 
 // Bounding boxes and coords for High Altitude Ghats
@@ -38,11 +39,39 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
     DEPOT_LIST.find(d => d.id === "kalpetta")
   ].filter(Boolean);
 
-  const routeWaypoints = routeFromBackend && routeFromBackend.routeWaypoints && routeFromBackend.routeWaypoints.length > 0
-    ? routeFromBackend.routeWaypoints
-    : activeBus && activeBus.waypoints && activeBus.waypoints.length > 0
-      ? activeBus.waypoints
-      : defaultWaypoints;
+  const originDepot = activeBus && activeBus.originLat != null && activeBus.originLng != null
+    ? {
+        id: activeBus.originId || "origin",
+        name: activeBus.origin || "Origin",
+        nameMl: activeBus.originMl,
+        lat: activeBus.originLat,
+        lng: activeBus.originLng
+      }
+    : null;
+
+  const destinationDepot = activeBus && activeBus.destinationLat != null && activeBus.destinationLng != null
+    ? {
+        id: activeBus.destinationId || "destination",
+        name: activeBus.destination || "Destination",
+        nameMl: activeBus.destinationMl,
+        lat: activeBus.destinationLat,
+        lng: activeBus.destinationLng
+      }
+    : null;
+
+  const { routePolyline: computedRoutePolyline, waypoints: computedRouteWaypoints } = useDirectionsRoute(originDepot, destinationDepot);
+
+  const routeWaypoints = (computedRouteWaypoints && computedRouteWaypoints.length > 0)
+    ? computedRouteWaypoints
+    : routeFromBackend && routeFromBackend.routeWaypoints && routeFromBackend.routeWaypoints.length > 0
+      ? routeFromBackend.routeWaypoints
+      : activeBus && activeBus.waypoints && activeBus.waypoints.length > 0
+        ? activeBus.waypoints
+        : defaultWaypoints;
+
+  const routePoints = (computedRoutePolyline && computedRoutePolyline.length > 0)
+    ? computedRoutePolyline
+    : routeWaypoints;
 
   const busSpeedKmph = activeBus && activeBus.fleet ? (activeBus.fleet.speedMin + activeBus.fleet.speedMax) / 2 : 65;
 
@@ -245,7 +274,7 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
           center={position || DEFAULT_CENTER}
           zoom={14}
           activeBus={{ position, bearing, waypoints: routeWaypoints }}
-          routePoints={routeWaypoints}
+          routePoints={routePoints}
           depots={routeWaypoints}
         />
         

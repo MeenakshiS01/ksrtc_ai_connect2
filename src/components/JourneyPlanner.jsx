@@ -92,13 +92,14 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     const mm = String(now.minute).padStart(2, "0");
     return `${hh}:${mm}`;
   };
-  const [searchStartMinutes, setSearchStartMinutes] = useState(getNowMinutes());
+  const searchStartMinutesRef = useRef(getNowMinutes());
 
   const getSearchStartMinutes = () => {
+    const requestedMinutes = parseTimeToMinutes(searchTime);
     if (!searchDate || !isSameDate(searchDate)) {
-      return parseTimeToMinutes(searchTime);
+      return requestedMinutes;
     }
-    return searchStartMinutes;
+    return Math.max(searchStartMinutesRef.current, requestedMinutes);
   };
 
   const canBoardBus = (bus) => {
@@ -273,33 +274,38 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
 
     // Lock the search start to the current IST time when searching for today,
     // otherwise use the selected searchTime for future dates.
-    if (isSameDate(searchDate)) {
-      setSearchStartMinutes(getNowMinutes());
-    } else {
-      setSearchStartMinutes(parseTimeToMinutes(searchTime));
-    }
+    const currentSearchStart = isSameDate(searchDate)
+      ? getNowMinutes()
+      : parseTimeToMinutes(searchTime);
+    searchStartMinutesRef.current = currentSearchStart;
 
-    const distance = calculateDistanceKm(origin, destination);
+    const routeDistance = distanceKm || calculateDistanceKm(origin, destination);
+    const routeDuration = durationMin || Math.round((routeDistance / 55) * 60);
+    const searchStart = getSearchStartMinutes();
+
+    const formatTime = (totalMinutes) => {
+      const dayMinutes = 24 * 60;
+      const normalized = ((totalMinutes % dayMinutes) + dayMinutes) % dayMinutes;
+      const hh = String(Math.floor(normalized / 60)).padStart(2, "0");
+      const mm = String(normalized % 60).padStart(2, "0");
+      return `${hh}:${mm}`;
+    };
 
     // Filter fleet types into matching simulated buses
     const availableBuses = FLEET_TYPES.map((fleet, idx) => {
       const speed = (fleet.speedMin + fleet.speedMax) / 2;
-      const durationHours = distance / speed;
-      
-      const baseFare = fleet.isFlat ? fleet.flatFare : distance * fleet.ratePerKm;
+      const durationHours = routeDistance / speed;
+      const durationMinutes = Math.round(durationHours * 60);
+      const baseFare = fleet.isFlat ? fleet.flatFare : routeDistance * fleet.ratePerKm;
       const flexiFare = fleet.isFlat ? fleet.flatFare : baseFare * farePolicy.multiplier;
       const totalFare = flexiFare * 1.05; // 5% Cess
 
-      // Generate random departure time
-      const hr = 6 + (idx * 2) % 17;
-      const min = (idx * 15) % 60;
-      const depTime = `${hr.toString().padStart(2, '0')}:${min.toString().padStart(2, '0')}`;
-      
-      const arrHr = (hr + Math.floor(durationHours)) % 24;
-      const arrMin = (min + Math.round((durationHours % 1) * 60)) % 60;
-      const arrTime = `${arrHr.toString().padStart(2, '0')}:${arrMin.toString().padStart(2, '0')}`;
+      const offsetMinutes = idx * 45 + (idx % 2 === 0 ? 0 : 12);
+      const departMinutes = searchStart + offsetMinutes;
+      const depTime = formatTime(departMinutes);
+      const arrTime = formatTime(departMinutes + durationMinutes);
 
-      const seatsAvailable = idx === 1 ? 0 : Math.floor(Math.random() * 15) + 5;
+      const seatsAvailable = idx === 1 ? 0 : Math.max(0, Math.floor(Math.random() * 15) + 5);
       const isSurge = seatsAvailable > 0 && seatsAvailable < 8;
       const finalFare = isSurge ? totalFare * 1.15 : totalFare;
 
@@ -310,11 +316,13 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
         arrTime,
         fare: Math.round(finalFare),
         baseFare: Math.round(baseFare),
-        duration: Math.round(durationHours * 60),
+        duration: durationMinutes,
         seatsAvailable,
         isSurge,
-        co2Saved: parseFloat((distance * 0.12).toFixed(1)),
-        waypoints: generateRouteWaypoints(origin, destination)
+        co2Saved: parseFloat((routeDistance * 0.12).toFixed(1)),
+        routeDistanceKm: parseFloat(routeDistance.toFixed(1)),
+        routeDurationMin: routeDuration,
+        waypoints: waypoints && waypoints.length > 0 ? waypoints : generateRouteWaypoints(origin, destination)
       };
     });
 
@@ -481,7 +489,11 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
       fare: finalAmount,
       date: searchDate,
       time: selectedBus.depTime,
-      waypoints: [origin, destination],
+      arrTime: selectedBus.arrTime,
+      routeDistanceKm: distanceKm || calculateDistanceKm(origin, destination),
+      routeDurationMin: durationMin || Math.round(((distanceKm || calculateDistanceKm(origin, destination)) / 55) * 60),
+      routePolyline: routePolyline || [],
+      waypoints: waypoints && waypoints.length > 0 ? waypoints : [origin, destination],
       speed: (selectedBus.fleet.speedMin + selectedBus.fleet.speedMax) / 2,
       co2Saved: parseFloat((selectedBus.co2Saved * selectedSeats.length).toFixed(1))
     };
