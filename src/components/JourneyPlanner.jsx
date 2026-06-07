@@ -265,11 +265,11 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
   ).slice(0, 5);
 
   // Determine Peak / Normal / Off-peak pricing multiplier
-  // Off-peak: Tue/Wed/Thu (0.85x), Peak: Fri/Sat/Sun (1.20x), Normal: Mon (1.00x)
+  // Off-peak: Tue/Wed (0.85x), Peak: Sat/Sun (1.20x), Normal: Mon/Thu/Fri (1.00x)
   const getFareMultiplier = (dateStr) => {
     const day = new Date(dateStr).getDay();
-    if (day === 2 || day === 3 || day === 4) return { multiplier: 0.85, label: "🟢 Off-Peak (-15%)", color: "text-green-500", type: "Off-Peak" };
-    if (day === 5 || day === 6 || day === 0) return { multiplier: 1.20, label: "🔴 Peak (+20%)", color: "text-red-500", type: "Peak" };
+    if (day === 2 || day === 3) return { multiplier: 0.85, label: "🟢 Off-Peak (-15%)", color: "text-green-500", type: "Off-Peak" };
+    if (day === 0 || day === 6) return { multiplier: 1.20, label: "🔴 Peak (+20%)", color: "text-red-500", type: "Peak" };
     return { multiplier: 1.00, label: "🟡 Normal", color: "text-yellow-500", type: "Normal" };
   };
 
@@ -303,7 +303,8 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
       const speed = (fleet.speedMin + fleet.speedMax) / 2;
       const durationHours = routeDistance / speed;
       const durationMinutes = Math.round(durationHours * 60);
-      const baseFare = fleet.isFlat ? fleet.flatFare : routeDistance * fleet.ratePerKm;
+      const rawBase = fleet.isFlat ? fleet.flatFare : routeDistance * fleet.ratePerKm;
+      const baseFare = fleet.isFlat ? fleet.flatFare : Math.max(rawBase, fleet.minFare || 10);
       const flexiFare = fleet.isFlat ? fleet.flatFare : baseFare * farePolicy.multiplier;
       const totalFare = flexiFare * 1.05; // 5% Cess
 

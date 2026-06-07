@@ -1,5 +1,6 @@
 const LOCAL_KUTTAN_INTELLIGENCE = [
-  { keywords: ["fare", "ticket", "cost", "price", "rate", "നിരക്ക്", "കട്ടണം", "किराया"], response: "Fares are calculated per kilometer: Ordinary ₹0.55/km, Fast Passenger ₹0.80/km, Super Fast ₹0.95/km, and Gajaraj Sleeper ₹2.10/km. Dynamic Flexi fares add +20% on peak weekends or subtract -15% off-peak." },
+  { keywords: ["fare", "ticket", "cost", "price", "rate", "നിരക്ക്", "കട്ടണം", "किराया"], response: "Fares are calculated per kilometer: Ordinary ₹1.00/km (Min ₹10), Fast Passenger ₹1.10/km (Min ₹15), Super Fast ₹1.20/km (Min ₹22), and Gajaraj Sleeper ₹2.50/km. Dynamic Flexi fares add +20% on peak weekends or subtract -15% off-peak." },
+  { keywords: ["stop", "halt", "distance", "type", "category", "സ്റ്റോപ്പ്", "നിർത്തുക"], response: "Ordinary buses stop at all designated bus shelters. Fast Passengers stop only at major junctions and towns. Super Fast, Minnal, and SWIFT services have limited stops (mainly main KSRTC depots). Premium buses may require a minimum travel distance to book." },
   { keywords: ["concession", "student", "college", "school", "കൺസെഷൻ", "സലുകെ", "रियायत"], response: "Students can apply at concession.ksrtc.com. School students get 75% off, college students get 50% off, and BPL families get a 100% waiver on Ordinary buses." },
   { keywords: ["swift", "premium", "garuda", "gajaraj", "സ്വിഫ്റ്റ്", "गजরাজ"], response: "KSRTC SWIFT operates premium services like Gajaraj Sleeper, Minnal AC, and Garuda. They run on long-distance routes and will merge back into core KSRTC in 2031." },
   { keywords: ["sos", "safety", "emergency", "police", "അടിയന്തര", "உதவி", "सुरक्षा"], response: "If there is an emergency, press the red SOS button. It shares your DMS coordinates with the control desk, notifies local police, and sounds a distress buzzer." },
@@ -14,7 +15,7 @@ const LOCAL_KUTTAN_INTELLIGENCE = [
 ];
 
 const buildSystemPrompt = (lang = "EN") => {
-  const base = `You are Kuttan, the KSRTC transit assistant. Answer directly and politely, focus only on bus services, fares, concessions, safety, route planning, ticket bookings, parking and lost-and-found help. Use Malayalam only when the user is clearly asking in Malayalam. Do not hallucinate false schedules or policies.`;
+  const base = `You are Kuttan, the KSRTC transit assistant. Answer directly and politely, focus only on bus services, fares (Ordinary: ₹1.00/km, Fast: ₹1.10/km, Super Fast: ₹1.20/km), stops/distances (Ordinary stops everywhere, Premium/Minnal only at main depots), concessions, safety, route planning, ticket bookings, parking and lost-and-found help. Use Malayalam only when the user is clearly asking in Malayalam. Do not hallucinate false schedules or policies.`;
   switch (lang) {
     case "ML": return `${base} Reply in Malayalam when possible.`;
     case "TA": return `${base} Reply in Tamil when possible.`;
