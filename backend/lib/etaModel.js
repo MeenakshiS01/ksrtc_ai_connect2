@@ -60,7 +60,8 @@ const trainLinearRegression = () => {
 
 const weights = trainLinearRegression() || [15, 0.9, 2.5, 15, 30];
 
-export function predictETA({ distanceKm, hour, dayOfWeek, busClass }) {
+// Local prediction module (JS matrix regression fallback)
+function predictETALocal({ distanceKm, hour, dayOfWeek, busClass }) {
   const features = buildFeatures(distanceKm, hour, dayOfWeek, busClass);
   const predicted = features.reduce((sum, feature, idx) => sum + feature * weights[idx], 0);
   const durationMin = Math.max(15, Math.round(predicted));
@@ -74,7 +75,8 @@ export function predictETA({ distanceKm, hour, dayOfWeek, busClass }) {
     predictedDurationMin: durationMin,
     predictedArrival: `${arrivalDate.getHours().toString().padStart(2, "0")}:${arrivalDate.getMinutes().toString().padStart(2, "0")}`,
     confidence: 0.82,
-    model: "linear-regression-v1",
+    confidenceRange: { low: Math.round(durationMin * 0.90), high: Math.round(durationMin * 1.10) },
+    model: "linear-regression-js-fallback",
     features: {
       distanceKm: Number(distanceKm),
       departureHour,
@@ -82,4 +84,35 @@ export function predictETA({ distanceKm, hour, dayOfWeek, busClass }) {
       busClass: String(busClass || "standard")
     }
   };
+}
+
+// Asynchronous predictETA calling Python service with JS fallback
+export async function predictETA({ distanceKm, hour, dayOfWeek, busClass }) {
+  const mlServiceUrl = process.env.ML_SERVICE_URL;
+  if (mlServiceUrl) {
+    try {
+      const response = await fetch(`${mlServiceUrl}/predict-eta`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          distanceKm: Number(distanceKm),
+          hour: Number(hour) || 12,
+          dayOfWeek: Number(dayOfWeek) || 0,
+          busClass: String(busClass || "standard")
+        })
+      });
+      if (response.ok) {
+        const data = await response.json();
+        console.log("Prediction retrieved from Python ML service.");
+        return data;
+      } else {
+        console.warn(`Python ML service returned status ${response.status}. Falling back to JS model.`);
+      }
+    } catch (error) {
+      console.warn("Error calling Python ML service, falling back to JS model:", error.message);
+    }
+  }
+
+  // Fallback to local JS prediction if service not available or error occurs
+  return predictETALocal({ distanceKm, hour, dayOfWeek, busClass });
 }

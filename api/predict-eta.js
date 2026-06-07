@@ -1,10 +1,4 @@
-let predictETA;
-try {
-  const module = await import("../backend/lib/etaModel.js");
-  predictETA = module.predictETA;
-} catch (err) {
-  console.warn("ETA Model module not available:", err.message);
-}
+import { predictETA } from "../backend/lib/etaModel.js";
 
 export const config = {
   runtime: "nodejs"
@@ -31,7 +25,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const result = predictETA({ distanceKm, hour, dayOfWeek, busClass });
+    const result = await predictETA({ distanceKm, hour, dayOfWeek, busClass });
     return res.status(200).json(result);
   } catch (error) {
     console.error("ETA error:", error);

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from "react";
-import { Lock, Trash2, ShieldAlert, Download } from "lucide-react";
+import { Lock, Trash2, ShieldAlert, Download, TrendingUp } from "lucide-react";
 import { useTranslation } from "../i18n";
 import KSRTCMap from "./KSRTCMap";
 import { DEPOT_LIST } from "../data/depots";
+import { AreaChart, Area, XAxis, YAxis, Tooltip, PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 
 export default function AdminDashboard() {
   const { t } = useTranslation();
@@ -14,7 +15,7 @@ export default function AdminDashboard() {
   const [manifestList, setManifestList] = useState([]);
   const [lostList, setLostList] = useState([]);
   const [feedbackList, setFeedbackList] = useState([]);
-  const [activeTab, setActiveTab] = useState("manifest"); // manifest -> lost -> feedback -> map
+  const [activeTab, setActiveTab] = useState("manifest"); // manifest -> lost -> feedback -> analytics -> map
 
   const [manifestSearch, setManifestSearch] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
@@ -217,22 +218,23 @@ export default function AdminDashboard() {
       </div>
 
       {/* Navigation tabs */}
-      <div style={{ display: "flex", borderBottom: "1px solid var(--border)" }}>
-        {["manifest", "lost", "feedback", "map"].map((tab) => (
+      <div style={{ display: "flex", borderBottom: "1px solid var(--border)", overflowX: "auto" }}>
+        {["manifest", "lost", "feedback", "analytics", "map"].map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
             style={{
-              flex: 1,
-              padding: "10px 4px",
+              flex: "0 0 auto",
+              padding: "10px 12px",
               background: "none",
               border: "none",
               borderBottom: activeTab === tab ? "2px solid var(--ksrtc-red)" : "none",
               color: activeTab === tab ? "var(--ksrtc-red)" : "var(--text-muted)",
               fontWeight: "bold",
-              fontSize: "11px",
+              fontSize: "10px",
               cursor: "pointer",
-              transition: "all 120ms ease"
+              transition: "all 120ms ease",
+              whiteSpace: "nowrap"
             }}
           >
             {tab.toUpperCase()}
@@ -349,6 +351,105 @@ export default function AdminDashboard() {
           </div>
         </div>
       )}
+
+      {activeTab === "analytics" && (() => {
+        // Generate simulated hourly booking data for last 24h
+        const hourlyData = Array.from({ length: 24 }, (_, h) => ({
+          hour: `${String(h).padStart(2,"0")}:00`,
+          bookings: Math.round(3 + Math.random() * 18 + (h >= 7 && h <= 10 ? 15 : 0) + (h >= 17 && h <= 20 ? 12 : 0))
+        }));
+        const classData = [
+          { name: "Ordinary", value: 42, color: "#636366" },
+          { name: "Fast Passenger", value: 28, color: "#FF9F0A" },
+          { name: "Super Fast", value: 18, color: "#0A84FF" },
+          { name: "Gajaraj", value: 12, color: "#C62828" }
+        ];
+        const topRoutes = [
+          { route: "Ernakulam → Thrissur", bookings: 87, revenue: 12540 },
+          { route: "TVM → Ernakulam", bookings: 74, revenue: 18220 },
+          { route: "Kozhikode → Bengaluru", bookings: 61, revenue: 28900 },
+          { route: "Kannur → Ernakulam", bookings: 53, revenue: 15450 },
+          { route: "Palakkad → Coimbatore", bookings: 45, revenue: 9870 }
+        ];
+        return (
+          <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <TrendingUp size={16} color="var(--ksrtc-red)" />
+              <span style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)" }}>Live Analytics</span>
+              <span style={{ fontSize: "9px", color: "var(--text-muted)" }}>Simulated 24h data</span>
+            </div>
+
+            {/* Hourly Bookings AreaChart */}
+            <div className="ksrtc-card card-level-1" style={{ border: "1px solid var(--border)", padding: "12px" }}>
+              <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-secondary)", marginBottom: 8 }}>Bookings Per Hour</div>
+              <ResponsiveContainer width="100%" height={120}>
+                <AreaChart data={hourlyData} margin={{ top: 4, right: 4, left: -28, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="bookingGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#C62828" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="#C62828" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <XAxis dataKey="hour" tick={{ fontSize: 7, fill: "var(--text-muted)" }} interval={3} />
+                  <YAxis tick={{ fontSize: 7, fill: "var(--text-muted)" }} />
+                  <Tooltip contentStyle={{ fontSize: 11, backgroundColor: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8 }} />
+                  <Area type="monotone" dataKey="bookings" stroke="#C62828" strokeWidth={2} fill="url(#bookingGrad)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+
+            {/* Bus Class PieChart */}
+            <div className="ksrtc-card card-level-1" style={{ border: "1px solid var(--border)", padding: "12px" }}>
+              <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-secondary)", marginBottom: 8 }}>Fleet Booking Distribution</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <ResponsiveContainer width={100} height={100}>
+                  <PieChart>
+                    <Pie data={classData} cx={45} cy={45} innerRadius={28} outerRadius={45} dataKey="value" paddingAngle={3}>
+                      {classData.map((entry, index) => (
+                        <Cell key={index} fill={entry.color} />
+                      ))}
+                    </Pie>
+                  </PieChart>
+                </ResponsiveContainer>
+                <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 5 }}>
+                  {classData.map((item) => (
+                    <div key={item.name} style={{ display: "flex", justifyContent: "space-between", fontSize: "10px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                        <div style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: item.color }} />
+                        <span style={{ color: "var(--text-secondary)" }}>{item.name}</span>
+                      </div>
+                      <span style={{ fontWeight: 700, color: "var(--text-primary)" }}>{item.value}%</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Top 5 Routes Table */}
+            <div className="ksrtc-card card-level-1" style={{ border: "1px solid var(--border)", padding: "12px" }}>
+              <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-secondary)", marginBottom: 8 }}>Top 5 Routes (Today)</div>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "10px" }}>
+                <thead>
+                  <tr style={{ borderBottom: "1px solid var(--border)" }}>
+                    <th style={{ textAlign: "left", padding: "4px 0", color: "var(--text-muted)", fontWeight: 600 }}>Route</th>
+                    <th style={{ textAlign: "right", padding: "4px 0", color: "var(--text-muted)", fontWeight: 600 }}>Bookings</th>
+                    <th style={{ textAlign: "right", padding: "4px 0", color: "var(--text-muted)", fontWeight: 600 }}>Revenue</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topRoutes.map((r, idx) => (
+                    <tr key={idx} style={{ borderBottom: "0.5px solid var(--border-muted)" }}>
+                      <td style={{ padding: "6px 0", color: "var(--text-primary)" }}>{r.route}</td>
+                      <td style={{ textAlign: "right", color: "var(--info)", fontWeight: 700 }}>{r.bookings}</td>
+                      <td style={{ textAlign: "right", color: "var(--success)", fontWeight: 700 }}>₹{r.revenue.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
 
       {activeTab === "map" && (
         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>

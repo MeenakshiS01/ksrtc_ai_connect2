@@ -26,7 +26,8 @@ export default function SOSButton({ activeBus }) {
   const [holdProgress, setHoldProgress] = useState(0);
   const [isHolding, setIsHolding] = useState(false);
   const [gpsCoords, setGpsCoords] = useState({ lat: 8.5241, lng: 76.9366 }); // Default TVM Central
-  
+  const [locationCopied, setLocationCopied] = useState(false);
+
   const timerRef = useRef(null);
   const startTimeRef = useRef(null);
 
@@ -79,6 +80,13 @@ export default function SOSButton({ activeBus }) {
     if (navigator.vibrate) {
       navigator.vibrate([150, 100, 150, 100, 150, 200, 400, 100, 400, 100, 400, 200, 150, 100, 150, 100, 150]);
     }
+    // Try to get a fresh GPS lock when SOS is triggered
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => setGpsCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => {}
+      );
+    }
   };
 
   const cancelSOS = () => {
@@ -91,8 +99,19 @@ export default function SOSButton({ activeBus }) {
     }
   };
 
-  const getMapsUrl = () => {
-    return `https://www.google.com/maps?q=${gpsCoords.lat},${gpsCoords.lng}`;
+  const getMapsUrl = () => `https://www.google.com/maps?q=${gpsCoords.lat},${gpsCoords.lng}`;
+
+  const getWhatsAppUrl = () => {
+    const msg = encodeURIComponent(`🚨 SOS Alert — KSRTC Emergency\nMy current location: https://www.google.com/maps?q=${gpsCoords.lat},${gpsCoords.lng}\nCoords: ${dmsLat}, ${dmsLng}\nPlease send help immediately.`);
+    return `https://wa.me/?text=${msg}`;
+  };
+
+  const copyLocationToClipboard = () => {
+    const text = `SOS Location: https://www.google.com/maps?q=${gpsCoords.lat},${gpsCoords.lng} | Coords: ${dmsLat}, ${dmsLng}`;
+    navigator.clipboard.writeText(text).then(() => {
+      setLocationCopied(true);
+      setTimeout(() => setLocationCopied(false), 2500);
+    }).catch(() => {});
   };
 
   const dmsLat = convertToDMS(gpsCoords.lat, true);
@@ -230,21 +249,39 @@ export default function SOSButton({ activeBus }) {
               <div>LNG: {dmsLng}</div>
             </div>
 
-            <div style={{ display: "flex", gap: "10px" }}>
-              <a
-                href={getMapsUrl()}
-                target="_blank"
-                rel="noreferrer"
-                className="btn-secondary"
-                style={{ flex: 1, textDecoration: "none", fontSize: "12px", height: "40px", display: "flex", alignItems: "center", justifyContent: "center" }}
-              >
-                <ExternalLink size={12} style={{ marginRight: "6px" }} />
-                Open Maps
-              </a>
-
-              <button className="btn-primary" style={{ flex: 1, fontSize: "12px", height: "40px" }} onClick={cancelSOS}>
-                Clear SOS
-              </button>
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              <div style={{ display: "flex", gap: "8px" }}>
+                <a
+                  href={getMapsUrl()}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-secondary"
+                  style={{ flex: 1, textDecoration: "none", fontSize: "11px", height: "38px", display: "flex", alignItems: "center", justifyContent: "center", gap: 4 }}
+                >
+                  <ExternalLink size={12} />
+                  Open Maps
+                </a>
+                <a
+                  href={getWhatsAppUrl()}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ flex: 1, textDecoration: "none", fontSize: "11px", height: "38px", display: "flex", alignItems: "center", justifyContent: "center", gap: 4, backgroundColor: "#25D366", color: "#fff", borderRadius: "var(--radius-md)", fontWeight: 700 }}
+                >
+                  📲 Share via WhatsApp
+                </a>
+              </div>
+              <div style={{ display: "flex", gap: "8px" }}>
+                <button
+                  onClick={copyLocationToClipboard}
+                  className="btn-secondary"
+                  style={{ flex: 1, fontSize: "11px", height: "38px", gap: 4, color: locationCopied ? "var(--success)" : undefined }}
+                >
+                  {locationCopied ? "✓ Copied!" : "📋 Copy Location"}
+                </button>
+                <button className="btn-primary" style={{ flex: 1, fontSize: "11px", height: "38px" }} onClick={cancelSOS}>
+                  Clear SOS
+                </button>
+              </div>
             </div>
           </div>
         )}

@@ -9,7 +9,22 @@ const MOCK_KUTTAN_INTELLIGENCE = [
   { keywords: ["swift", "premium", "garuda", "gajaraj", "സ്വിഫ്റ്റ്", "गजরাজ"], response: "KSRTC SWIFT operates premium services like Gajaraj Sleeper, Minnal AC, and Garuda. They run on long-distance routes and will merge back into core KSRTC in 2031." },
   { keywords: ["sos", "safety", "emergency", "police", "അടിയന്തര", "உதவி", "सुरक्षा"], response: "If there is an emergency, press the red SOS button. It shares your DMS coordinates with the control desk, notifies local police, and sounds a distress buzzer." },
   { keywords: ["food", "order", "restaurant", "ഭക്ഷണം", "உணவு", "खाना"], response: "Use the Food tab to order from certified route partners. Orders lock out automatically when the bus comes within 5km of the restaurant." },
-  { keywords: ["lost", "found", "bag", "items", "നഷ്ടപ്പെട്ടു", "தொலைந்த", "खोया"], response: "File a claim report in the Lost & Found section. Depot managers will audit the luggage logs and verify claims via conduct logs." }
+  { keywords: ["lost", "found", "bag", "items", "നഷ്ടപ്പെട്ടു", "தொலைந்த", "खोया"], response: "File a claim report in the Lost & Found section. Depot managers will audit the luggage logs and verify claims via conduct logs." },
+  { keywords: ["timetable", "schedule", "timing", "time table", "when", "ഷെഡ്യൂൾ", "समय सारणी"], response: "KSRTC buses run from 4:00 AM to midnight across Kerala. Use the Journey Planner tab to search buses by origin, destination, and departure time. Gajaraj overnight sleepers depart between 9 PM and 11 PM." },
+  { keywords: ["luggage", "baggage", "weight", "bag limit", "ലഗേജ്", "बैगेज"], response: "Each passenger may carry up to 15kg of luggage free of charge on Ordinary/Fast services. Excess luggage above 15kg is charged ₹2/kg. Gajaraj sleepers allow 20kg free. Bicycles require special depot permits." },
+  { keywords: ["senior", "elderly", "old age", "aged", "pensioner", "മുതിർന്ന", "वरिष्ठ"], response: "Senior citizens (60+ years) receive a 25% fare concession on all KSRTC classes. Disabled veterans and freedom fighters get 100% waivers. Carry valid government ID proof." },
+  { keywords: ["cancel", "refund", "cancellation", "return", "റദ്ദ്", "रद्द"], response: "Online bookings cancelled more than 24 hours before departure receive 90% refund. Cancellations 6–24 hours before get 50% refund. Under 6 hours or no-shows are non-refundable." },
+  { keywords: ["pass", "monthly pass", "weekly", "season ticket", "പാസ്", "पास"], response: "KSRTC monthly passes are available at any major depot. Renewal can be done at depot counters or via authorized agents. Digital passes are being rolled out in 2025." },
+  { keywords: ["pink", "women seat", "ladies seat", "female", "women", "girl", "lady", "pink seat", "സ്ത്രീ", "महिला"], response: "Seats 5, 6, 9, 10, 13, 14 on all buses are reserved as Pink Seats for female passengers. Late-night services (10 PM–6 AM) allow women to request drops outside designated stops. KSRTC Women Safety: 9447071021." }
+];
+
+const QUICK_SUGGESTIONS = [
+  { label: "💰 Check Fare", query: "What is the fare for ordinary bus?" },
+  { label: "🚌 Track Bus", query: "How do I track my bus live?" },
+  { label: "🎟 Book Ticket", query: "How do I book a ticket?" },
+  { label: "📦 Luggage Limit", query: "What is the luggage limit?" },
+  { label: "🎓 Concession", query: "How to get student concession?" },
+  { label: "❌ Cancel Ticket", query: "What is the cancellation policy?" }
 ];
 
 export default function KuttanAI({ onClose, setActiveTab, setActiveMorePanel }) {
@@ -180,7 +195,12 @@ export default function KuttanAI({ onClose, setActiveTab, setActiveMorePanel }) 
     if (/(eta|arrival|estimate|how long|travel time)/i.test(query)) {
       const etaData = await callPredictETA(query);
       if (etaData) {
-        actionFeedback += `\n\n🧠 KSRTC estimated duration: ${etaData.predictedDurationMin} min, arriving around ${etaData.predictedArrival}.`;
+        const pct = Math.round((etaData.confidence || 0.82) * 100);
+        const confColor = pct >= 85 ? "🟢" : pct >= 70 ? "🟡" : "🔴";
+        const rangeText = etaData.confidenceRange
+          ? ` (${etaData.confidenceRange.low}–${etaData.confidenceRange.high} min range)`
+          : "";
+        actionFeedback += `\n\n🧠 KSRTC ML Prediction: ~${etaData.predictedDurationMin} min${rangeText}, arriving around ${etaData.predictedArrival}. ${confColor} Confidence: ${pct}%`;
       }
     }
 
@@ -493,12 +513,47 @@ export default function KuttanAI({ onClose, setActiveTab, setActiveMorePanel }) 
         <div ref={messagesEndRef} />
       </div>
 
+      {/* Quick Suggestion Chips */}
+      {messages.length <= 2 && (
+        <div style={{
+          display: "flex",
+          gap: "6px",
+          padding: "8px 16px 0",
+          overflowX: "auto",
+          flexShrink: 0,
+          backgroundColor: "var(--surface-1)",
+          borderTop: "1px solid var(--border)"
+        }}>
+          {QUICK_SUGGESTIONS.map((s) => (
+            <button
+              key={s.label}
+              type="button"
+              onClick={() => setInputText(s.query)}
+              style={{
+                whiteSpace: "nowrap",
+                background: "var(--surface-2)",
+                border: "0.5px solid var(--border)",
+                color: "var(--text-secondary)",
+                fontSize: "11px",
+                padding: "5px 10px",
+                borderRadius: "100px",
+                cursor: "pointer",
+                flexShrink: 0,
+                transition: "background 150ms ease"
+              }}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Message Input Form */}
       <form onSubmit={handleSendMessage} style={{
         display: "flex",
         gap: "8px",
-        padding: "12px 16px",
-        borderTop: "1px solid var(--border)",
+        padding: "10px 16px",
+        borderTop: messages.length <= 2 ? "none" : "1px solid var(--border)",
         backgroundColor: "var(--surface-1)",
         alignItems: "center"
       }}>

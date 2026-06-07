@@ -1,3 +1,6 @@
 {
-  "version": 2
+  "version": 2,
+  "rewrites": [
+    { "source": "/api/track/:pnr", "destination": "/api/track.js?pnr=:pnr" }
+  ]
 }

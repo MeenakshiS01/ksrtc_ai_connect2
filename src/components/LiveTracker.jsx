@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from "react";
-import { Compass, Navigation, Bell, AlertTriangle, CloudRain, Shield, Target, User } from "lucide-react";
+import React, { useState, useEffect, useMemo } from "react";
+import { Compass, Navigation, Bell, AlertTriangle, CloudRain, Shield, Target, User, MapPin } from "lucide-react";
 import { useTranslation } from "../i18n";
 import KSRTCMap, { getSvgCoords, DEFAULT_CENTER } from "./KSRTCMap";
 import { useKSRTCTracker, computeDistance } from "../hooks/useKSRTCTracker";
 import { useDirectionsRoute } from "../hooks/useDirectionsRoute";
 import { DEPOT_LIST } from "../data/depots";
+import { FLEET_TYPES } from "../data/fleet";
 
 // Bounding boxes and coords for High Altitude Ghats
 const GHAT_SECTIONS = [
@@ -12,6 +13,34 @@ const GHAT_SECTIONS = [
   { id: "munnar_ghat", name: "Munnar Gap Road", lat: 10.0512, lng: 77.0610, condition: "Monsoon Landslide Risk / Light Drizzle", advisory: "Caution recommended during night travel. Watch out for rockfalls." },
   { id: "palakkad_gap", name: "Palakkad Mountain Pass", lat: 10.7510, lng: 76.6520, condition: "High Wind Shear Gusts", advisory: "Hold steering steady. Heavy wind warnings in place for double-decker/sleeper services." }
 ];
+
+const findPriorStop = (pickup, dest) => {
+  if (!pickup) return null;
+  let bestStop = null;
+  let minDiff = Infinity;
+  for (const depot of DEPOT_LIST) {
+    if (depot.id === pickup.id || (dest && depot.id === dest.id)) continue;
+    const dist = computeDistance(pickup, depot) / 1000; // in km
+    if (dist >= 15 && dist <= 50) {
+      return depot; // perfect
+    }
+    if (dist >= 10 && dist < minDiff) {
+      minDiff = dist;
+      bestStop = depot;
+    }
+  }
+  return bestStop || DEPOT_LIST.find(d => d.id !== pickup.id && (!dest || d.id !== dest.id));
+};
+
+const defaultWaypoints = [
+  DEPOT_LIST.find(d => d.id === "tvm_central"),
+  DEPOT_LIST.find(d => d.id === "kollam"),
+  DEPOT_LIST.find(d => d.id === "kottayam"),
+  DEPOT_LIST.find(d => d.id === "ernakulam"),
+  DEPOT_LIST.find(d => d.id === "thrissur"),
+  DEPOT_LIST.find(d => d.id === "kozhikode"),
+  DEPOT_LIST.find(d => d.id === "kalpetta")
+].filter(Boolean);
 
 export default function LiveTracker({ activeBus, onSetBusActive }) {
   const { t, lang } = useTranslation();
@@ -26,52 +55,142 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
   const [routeFromBackend, setRouteFromBackend] = useState(null);
   const [routeError, setRouteError] = useState(null);
 
-  const isTrackEnabled = activeBus && (activeBus.pnr || activeBus.busId);
+  // Search state for live tracking without tickets
+  const [originText, setOriginText] = useState("");
+  const [destText, setDestText] = useState("");
+  const [origin, setOrigin] = useState(null);
+  const [destination, setDestination] = useState(null);
+  const [showOriginSuggestions, setShowOriginSuggestions] = useState(false);
+  const [showDestSuggestions, setShowDestSuggestions] = useState(false);
+  const [buses, setBuses] = useState([]);
+  const [searched, setSearched] = useState(false);
+  const [swapRotation, setSwapRotation] = useState(0);
 
-  // Fallback route waypoints if activeBus doesn't have them
-  const defaultWaypoints = [
-    DEPOT_LIST.find(d => d.id === "tvm_central"),
-    DEPOT_LIST.find(d => d.id === "kollam"),
-    DEPOT_LIST.find(d => d.id === "kottayam"),
-    DEPOT_LIST.find(d => d.id === "ernakulam"),
-    DEPOT_LIST.find(d => d.id === "thrissur"),
-    DEPOT_LIST.find(d => d.id === "kozhikode"),
-    DEPOT_LIST.find(d => d.id === "kalpetta")
-  ].filter(Boolean);
+  const originSuggestions = DEPOT_LIST.filter(d => 
+    d.name.toLowerCase().includes(originText.toLowerCase()) ||
+    d.nameMl.includes(originText)
+  ).slice(0, 5);
 
-  const originDepot = activeBus && activeBus.originLat != null && activeBus.originLng != null
-    ? {
-        id: activeBus.originId || "origin",
-        name: activeBus.origin || "Origin",
-        nameMl: activeBus.originMl,
-        lat: activeBus.originLat,
-        lng: activeBus.originLng
-      }
-    : null;
+  const destSuggestions = DEPOT_LIST.filter(d => 
+    d.name.toLowerCase().includes(destText.toLowerCase()) ||
+    d.nameMl.includes(destText)
+  ).slice(0, 5);
 
-  const destinationDepot = activeBus && activeBus.destinationLat != null && activeBus.destinationLng != null
-    ? {
-        id: activeBus.destinationId || "destination",
-        name: activeBus.destination || "Destination",
-        nameMl: activeBus.destinationMl,
-        lat: activeBus.destinationLat,
-        lng: activeBus.destinationLng
-      }
-    : null;
+  const handleSwap = () => {
+    setSwapRotation(prev => prev + 180);
+    const tempText = originText;
+    setOriginText(destText);
+    setDestText(tempText);
+
+    const tempDepot = origin;
+    setOrigin(destination);
+    setDestination(tempDepot);
+
+    if (navigator.vibrate) {
+      navigator.vibrate(50);
+    }
+  };
+
+  const handleSearch = (e) => {
+    e.preventDefault();
+    if (!origin || !destination) return;
+
+    const routeDistance = computeDistance(origin, destination) / 1000 * 1.3; // km
+    const routeDuration = Math.round((routeDistance / 55) * 60);
+
+    const formatTime = (totalMinutes) => {
+      const dayMinutes = 24 * 60;
+      const normalized = ((totalMinutes % dayMinutes) + dayMinutes) % dayMinutes;
+      const hh = String(Math.floor(normalized / 60)).padStart(2, "0");
+      const mm = String(normalized % 60).padStart(2, "0");
+      return `${hh}:${mm}`;
+    };
+
+    // Filter fleet types into matching simulated buses
+    const availableBuses = FLEET_TYPES.slice(0, 8).map((fleet, idx) => {
+      const speed = (fleet.speedMin + fleet.speedMax) / 2;
+      const durationHours = routeDistance / speed;
+      const durationMinutes = Math.round(durationHours * 60);
+      const baseFare = fleet.isFlat ? fleet.flatFare : routeDistance * fleet.ratePerKm;
+
+      const now = new Date();
+      const currentMinutes = now.getHours() * 60 + now.getMinutes();
+      const offsetMinutes = idx * 45 + (idx % 2 === 0 ? 0 : 12);
+      const departMinutes = currentMinutes + offsetMinutes - 30; // some started 30 mins ago
+      const depTime = formatTime(departMinutes);
+      const arrTime = formatTime(departMinutes + durationMinutes);
+
+      // Simulate live tracking outage for every 5th bus or specific bus type
+      const gpsOutage = idx % 5 === 4 || fleet.id === "city_circular";
+
+      return {
+        id: `bus-track-${fleet.id}-${idx}`,
+        fleet,
+        depTime,
+        arrTime,
+        fare: Math.round(baseFare * 1.05),
+        duration: durationMinutes,
+        co2Saved: parseFloat((routeDistance * 0.12).toFixed(1)),
+        routeDistanceKm: parseFloat(routeDistance.toFixed(1)),
+        routeDurationMin: routeDuration,
+        gpsOutage,
+        waypoints: [origin, destination]
+      };
+    });
+
+    setBuses(availableBuses);
+    setSearched(true);
+  };
+
+  const originDepot = useMemo(() => {
+    return activeBus && activeBus.originLat != null && activeBus.originLng != null
+      ? {
+          id: activeBus.originId || "origin",
+          name: activeBus.origin || "Origin",
+          nameMl: activeBus.originMl,
+          lat: activeBus.originLat,
+          lng: activeBus.originLng
+        }
+      : null;
+  }, [activeBus?.originId, activeBus?.origin, activeBus?.originMl, activeBus?.originLat, activeBus?.originLng]);
+
+  const destinationDepot = useMemo(() => {
+    return activeBus && activeBus.destinationLat != null && activeBus.destinationLng != null
+      ? {
+          id: activeBus.destinationId || "destination",
+          name: activeBus.destination || "Destination",
+          nameMl: activeBus.destinationMl,
+          lat: activeBus.destinationLat,
+          lng: activeBus.destinationLng
+        }
+      : null;
+  }, [activeBus?.destinationId, activeBus?.destination, activeBus?.destinationMl, activeBus?.destinationLat, activeBus?.destinationLng]);
 
   const { routePolyline: computedRoutePolyline, waypoints: computedRouteWaypoints } = useDirectionsRoute(originDepot, destinationDepot);
 
-  const routeWaypoints = (computedRouteWaypoints && computedRouteWaypoints.length > 0)
-    ? computedRouteWaypoints
-    : routeFromBackend && routeFromBackend.routeWaypoints && routeFromBackend.routeWaypoints.length > 0
-      ? routeFromBackend.routeWaypoints
-      : activeBus && activeBus.waypoints && activeBus.waypoints.length > 0
-        ? activeBus.waypoints
-        : defaultWaypoints;
+  const routeWaypoints = useMemo(() => {
+    const priorDepot = originDepot ? findPriorStop(originDepot, destinationDepot) : null;
+    const dynamicWaypoints = [];
+    if (priorDepot) dynamicWaypoints.push(priorDepot);
+    if (originDepot) dynamicWaypoints.push(originDepot);
+    if (destinationDepot) dynamicWaypoints.push(destinationDepot);
 
-  const routePoints = (computedRoutePolyline && computedRoutePolyline.length > 0)
-    ? computedRoutePolyline
-    : routeWaypoints;
+    return (dynamicWaypoints.length >= 2)
+      ? dynamicWaypoints
+      : (computedRouteWaypoints && computedRouteWaypoints.length > 0)
+        ? computedRouteWaypoints
+        : routeFromBackend && routeFromBackend.routeWaypoints && routeFromBackend.routeWaypoints.length > 0
+          ? routeFromBackend.routeWaypoints
+          : activeBus && activeBus.waypoints && activeBus.waypoints.length > 0
+            ? activeBus.waypoints
+            : defaultWaypoints;
+  }, [originDepot, destinationDepot, computedRouteWaypoints, routeFromBackend, activeBus?.waypoints]);
+
+  const routePoints = useMemo(() => {
+    return (computedRoutePolyline && computedRoutePolyline.length > 0)
+      ? computedRoutePolyline
+      : routeWaypoints;
+  }, [computedRoutePolyline, routeWaypoints]);
 
   const busSpeedKmph = activeBus && activeBus.fleet ? (activeBus.fleet.speedMin + activeBus.fleet.speedMax) / 2 : 65;
 
@@ -117,16 +236,245 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
     distanceRemaining,
     eta,
     currentWaypointIdx
-  } = useKSRTCTracker(routeWaypoints, busSpeedKmph, true);
+  } = useKSRTCTracker(routeWaypoints, busSpeedKmph, !!activeBus);
 
-  if (!isTrackEnabled) {
+  // Search input check
+  if (!activeBus) {
+    return (
+      <div style={{ padding: "16px", overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: "16px", paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
+        {/* Greetings / Title */}
+        <div style={{ padding: "8px 4px 4px 4px" }}>
+          <div style={{ fontSize: "11px", fontFamily: "var(--font-body)", fontWeight: 500, letterSpacing: "0.12em", color: "var(--text-muted)" }}>
+            REAL-TIME TRACKING · തത്സമയ ട്രാക്കിംഗ്
+          </div>
+          <div className="display-title" style={{ marginTop: "4px", fontSize: "24px" }}>
+            Track Live Buses
+          </div>
+          <p style={{ margin: "6px 0 0 0", fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.5 }}>
+            Select a pickup point and destination to find scheduled buses and follow their live location.
+          </p>
+        </div>
+
+        {/* Search Panel Card */}
+        <div className="ksrtc-card card-level-3">
+          <form onSubmit={handleSearch} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            {/* FROM input */}
+            <div style={{ position: "relative" }}>
+              <label style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px", display: "block" }}>Pickup Point (Origin)</label>
+              <div style={{ display: "flex", alignItems: "center", border: "0.5px solid var(--border)", borderRadius: "var(--radius-md)", padding: "0 12px", height: "52px", backgroundColor: "var(--surface-2)" }}>
+                <MapPin size={16} color="var(--ksrtc-red)" style={{ marginRight: "8px" }} />
+                <input
+                  type="text"
+                  placeholder="Search pickup depot..."
+                  value={originText}
+                  onChange={(e) => {
+                    setOriginText(e.target.value);
+                    setShowOriginSuggestions(true);
+                  }}
+                  onFocus={() => setShowOriginSuggestions(true)}
+                  style={{ background: "none", border: "none", color: "var(--text-primary)", outline: "none", width: "100%", fontSize: "14px", height: "100%", padding: 0 }}
+                />
+              </div>
+              {showOriginSuggestions && originSuggestions.length > 0 && (
+                <div className="card-level-2" style={{ position: "absolute", width: "100%", zIndex: 50, marginTop: "4px", maxHeight: "150px", overflowY: "auto", border: "1px solid var(--border)", borderRadius: "8px" }}>
+                  {originSuggestions.map((d) => (
+                    <div
+                      key={d.id}
+                      onClick={() => {
+                        setOrigin(d);
+                        setOriginText(d.name);
+                        setShowOriginSuggestions(false);
+                      }}
+                      style={{ padding: "10px 12px", cursor: "pointer", borderBottom: "0.5px solid var(--border-muted)", fontSize: "13px" }}
+                    >
+                      {d.name}{lang !== "EN" && (
+                        <span style={{ fontSize: "10px", color: "var(--text-muted)" }}> ({lang === "ML" ? (d.nameMl || d.name) : d.name})</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Swap Row */}
+            <div style={{ position: "relative", height: "8px", margin: "12px 0", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <div style={{ width: "100%", borderTop: "1.5px dotted var(--border)", opacity: 0.6 }} />
+              <button
+                type="button"
+                onClick={handleSwap}
+                className="btn-icon"
+                style={{
+                  position: "absolute",
+                  width: "40px",
+                  height: "40px",
+                  borderRadius: "50%",
+                  transform: `rotate(${swapRotation}deg)`,
+                  transition: "transform 250ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+                  backgroundColor: "var(--surface-1)",
+                  border: "0.5px solid var(--border)",
+                  color: "var(--text-secondary)",
+                  zIndex: 10
+                }}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M7 16V4M7 4L3 8M7 4L11 8M17 8v12M17 20l-4-4M17 20l4-4" />
+                </svg>
+              </button>
+            </div>
+
+            {/* TO input */}
+            <div style={{ position: "relative" }}>
+              <label style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px", display: "block" }}>Destination</label>
+              <div style={{ display: "flex", alignItems: "center", border: "0.5px solid var(--border)", borderRadius: "var(--radius-md)", padding: "0 12px", height: "52px", backgroundColor: "var(--surface-2)" }}>
+                <MapPin size={16} color="var(--ksrtc-red)" style={{ marginRight: "8px" }} />
+                <input
+                  type="text"
+                  placeholder="Search destination depot..."
+                  value={destText}
+                  onChange={(e) => {
+                    setDestText(e.target.value);
+                    setShowDestSuggestions(true);
+                  }}
+                  onFocus={() => setShowDestSuggestions(true)}
+                  style={{ background: "none", border: "none", color: "var(--text-primary)", outline: "none", width: "100%", fontSize: "14px", height: "100%", padding: 0 }}
+                />
+              </div>
+              {showDestSuggestions && destSuggestions.length > 0 && (
+                <div className="card-level-2" style={{ position: "absolute", width: "100%", zIndex: 50, marginTop: "4px", maxHeight: "150px", overflowY: "auto", border: "1px solid var(--border)", borderRadius: "8px" }}>
+                  {destSuggestions.map((d) => (
+                    <div
+                      key={d.id}
+                      onClick={() => {
+                        setDestination(d);
+                        setDestText(d.name);
+                        setShowDestSuggestions(false);
+                      }}
+                      style={{ padding: "10px 12px", cursor: "pointer", borderBottom: "0.5px solid var(--border-muted)", fontSize: "13px" }}
+                    >
+                      {d.name}{lang !== "EN" && (
+                        <span style={{ fontSize: "10px", color: "var(--text-muted)" }}> ({lang === "ML" ? (d.nameMl || d.name) : d.name})</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button type="submit" className="btn-primary" style={{ marginTop: "12px", gap: "8px" }}>
+              <Compass size={16} />
+              Find Live Buses
+            </button>
+          </form>
+        </div>
+
+        {/* Results List */}
+        {searched && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "4px" }}>
+            <h3 style={{ fontSize: "14px", fontWeight: "bold", borderBottom: "0.5px solid var(--border)", paddingBottom: "6px", color: "var(--text-primary)" }}>
+              Scheduled & Live Fleet
+            </h3>
+            {buses.length === 0 ? (
+              <div style={{ textAlign: "center", padding: "24px", color: "var(--text-muted)" }}>
+                Live tracking is currently unavailable for this bus.
+              </div>
+            ) : (
+              buses.map((bus) => (
+                <div 
+                  key={bus.id} 
+                  className="ksrtc-card card-level-1" 
+                  style={{ 
+                    display: "flex", 
+                    flexDirection: "column", 
+                    gap: "8px", 
+                    borderLeft: bus.fleet.swift ? "3px solid #C62828" : "3px solid var(--border)" 
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span style={{
+                      fontSize: "10px",
+                      fontWeight: 700,
+                      padding: "2px 8px",
+                      borderRadius: "var(--radius-pill)",
+                      backgroundColor: bus.fleet.swift ? "rgba(198,40,40,0.10)" : "var(--surface-2)",
+                      color: bus.fleet.swift ? "#C62828" : "var(--text-muted)",
+                      border: bus.fleet.swift ? "0.5px solid rgba(198,40,40,0.3)" : "0.5px solid var(--border-muted)"
+                    }}>
+                      {bus.fleet.swift ? "✨ SWIFT " : ""}{bus.fleet.name.toUpperCase()}
+                    </span>
+                    <span className="font-mono" style={{ fontSize: "10px", color: "var(--text-muted)" }}>
+                      KL-15-SW-{Math.floor(1000 + Math.random() * 9000)}
+                    </span>
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div>
+                      <span style={{ fontSize: "13px", fontWeight: 500, color: "var(--text-primary)" }}>{origin.name}</span>
+                      <div className="font-mono" style={{ fontSize: "11px", color: "var(--ksrtc-red)", marginTop: "2px" }}>{bus.depTime}</div>
+                    </div>
+                    <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", margin: "0 12px" }}>
+                      <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>{Math.floor(bus.duration / 60)}h {bus.duration % 60}m</span>
+                      <div style={{ width: "100%", borderTop: "1px dashed var(--border-muted)", marginTop: "4px" }} />
+                    </div>
+                    <div style={{ textAlign: "right" }}>
+                      <span style={{ fontSize: "13px", fontWeight: 500, color: "var(--text-primary)" }}>{destination.name}</span>
+                      <div className="font-mono" style={{ fontSize: "11px", color: "var(--ksrtc-red)", marginTop: "2px" }}>{bus.arrTime}</div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "0.5px solid var(--border-muted)", paddingTop: "8px", marginTop: "4px" }}>
+                    <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                      {bus.gpsOutage ? (
+                        <span style={{ fontSize: "10px", color: "var(--text-muted)", backgroundColor: "var(--surface-2)", padding: "2px 6px", borderRadius: "4px" }}>
+                          ⚠️ No Live GPS
+                        </span>
+                      ) : (
+                        <span style={{ fontSize: "10px", color: "#30D158", backgroundColor: "rgba(48,209,88,0.1)", padding: "2px 6px", borderRadius: "4px", display: "flex", alignItems: "center", gap: "4px" }}>
+                          <span className="pulse-red-dot" style={{ width: "5px", height: "5px", backgroundColor: "#30D158" }} /> GPS Live
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      className="btn-gold"
+                      style={{ height: "30px", padding: "0 14px", width: "auto", fontSize: "11px" }}
+                      onClick={() => {
+                        onSetBusActive({
+                          ...bus,
+                          origin: origin.name,
+                          originMl: origin.nameMl,
+                          originLat: origin.lat,
+                          originLng: origin.lng,
+                          destination: destination.name,
+                          destinationMl: destination.nameMl,
+                          destinationLat: destination.lat,
+                          destinationLng: destination.lng
+                        });
+                      }}
+                    >
+                      Track Live
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Friendly fallback message if outage is simulated
+  if (activeBus && activeBus.gpsOutage) {
     return (
       <div style={{ padding: "24px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flex: 1, minHeight: "280px" }}>
-        <div style={{ maxWidth: "420px", textAlign: "center", padding: "20px", borderRadius: "18px", border: "1px solid var(--border)", backgroundColor: "var(--surface-2)" }}>
-          <h2 style={{ margin: 0, fontSize: "18px", color: "var(--text-primary)", fontWeight: 700 }}>Live Tracking Locked</h2>
-          <p style={{ marginTop: "10px", fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.6 }}>
-            Live bus tracking is available only after you book a ticket. Complete your booking and then tap the Track Live Bus button to follow the vehicle.
+        <div style={{ maxWidth: "420px", textAlign: "center", padding: "24px", borderRadius: "18px", border: "1px solid var(--border)", backgroundColor: "var(--surface-2)" }}>
+          <AlertTriangle size={40} color="var(--ksrtc-red)" style={{ marginBottom: "12px", marginLeft: "auto", marginRight: "auto" }} />
+          <h2 style={{ margin: 0, fontSize: "18px", color: "var(--text-primary)", fontWeight: 700 }}>Live Tracking Unavailable</h2>
+          <p style={{ marginTop: "10px", fontSize: "14px", color: "var(--text-secondary)", lineHeight: 1.6 }}>
+            Live tracking is currently unavailable for this bus.
           </p>
+          <button className="btn-secondary" style={{ marginTop: "16px", width: "auto", marginLeft: "auto", marginRight: "auto" }} onClick={() => onSetBusActive(null)}>
+            Track Another Bus
+          </button>
         </div>
       </div>
     );
@@ -250,8 +598,35 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
 
   const etaDisplay = getETAClockTime(totalEtaMinutes);
 
+  const routeProgressText = (position && originDepot && destinationDepot)
+    ? (currentWaypointIdx === 0
+      ? `Approaching Pickup (${(computeDistance(position, originDepot) / 1000).toFixed(1)} km away)`
+      : currentWaypointIdx === 1
+        ? "At Pickup Point / Boarding"
+        : `En Route to Destination (${(computeDistance(position, destinationDepot) / 1000).toFixed(1)} km remaining)`)
+    : "Live";
+
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, overflowY: "auto", paddingBottom: "max(32px, env(safe-area-inset-bottom))" }}>
+      {/* Active Bus Tracking Header */}
+      <div className="glass" style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px 16px", borderBottom: "1px solid var(--border)", backgroundColor: "var(--surface-2)" }}>
+        <button 
+          className="btn-secondary" 
+          style={{ width: "auto", height: "30px", padding: "0 10px", fontSize: "11px" }}
+          onClick={() => onSetBusActive(null)}
+        >
+          &larr; Back
+        </button>
+        <div style={{ minWidth: 0 }}>
+          <h2 style={{ margin: 0, fontSize: "14px", fontWeight: "bold", color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            Tracking {activeBus.fleet ? activeBus.fleet.name : "Bus"}
+          </h2>
+          <span style={{ fontSize: "10px", color: "var(--text-secondary)", display: "block" }}>
+            {activeBus.origin} &rarr; {activeBus.destination} | {routeProgressText}
+          </span>
+        </div>
+      </div>
+
       {/* Centered Notification Toast */}
       {showToast && (
         <div className="glass" style={{ position: "absolute", top: 70, left: 16, right: 16, zIndex: 99, padding: "10px 14px", borderRadius: "8px", border: "1px solid var(--kasavu-gold)", color: "#FFFFFF", fontSize: "12px", display: "flex", alignItems: "center", gap: 10 }}>
@@ -360,6 +735,30 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
                 </div>
               </div>
             </div>
+
+            {/* Pickup Point ETA */}
+            {originDepot && (
+              <div className="ksrtc-card card-level-1" style={{ padding: "8px 12px", display: "flex", flexDirection: "column", gap: "2px" }}>
+                <div style={{ fontSize: "9px", color: "var(--text-muted)", fontWeight: 500 }}>
+                  PICKUP ARRIVAL ({lang === "ML" ? originDepot.nameMl : originDepot.name})
+                </div>
+                {currentWaypointIdx === 0 ? (
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span className="font-mono" style={{ fontSize: "13px", fontWeight: "bold", color: "var(--ksrtc-red)" }}>
+                      {getETAClockTime(Math.round((position ? computeDistance(position, originDepot) : 0) / 1000 / busSpeedKmph * 60))}
+                    </span>
+                    <span style={{ fontSize: "10px", color: "var(--text-secondary)" }}>
+                      in {Math.round((position ? computeDistance(position, originDepot) : 0) / 1000 / busSpeedKmph * 60)} mins ({(position ? computeDistance(position, originDepot) / 1000 : 0).toFixed(1)} km)
+                    </span>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: "13px", fontWeight: "bold", color: "#30D158" }}>
+                    ✅ Arrived / Boarded
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Next Stop inside HUD Panel */}
             <div className="ksrtc-card card-level-1" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px" }}>
               <div style={{ minWidth: 0 }}>

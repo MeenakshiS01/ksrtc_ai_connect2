@@ -197,6 +197,12 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
   const [searchTrigger, setSearchTrigger] = useState(0);
   const [bookingStep, setBookingStep] = useState("search"); // search -> seats -> details -> ticket
   const [holdTime, setHoldTime] = useState(300); // 5 minutes timer
+  const [sortPreference, setSortPreference] = useState("fastest"); // fastest | cheapest | fewest
+
+  // Route search history
+  const [searchHistory, setSearchHistory] = useState(() => {
+    return JSON.parse(localStorage.getItem("ksrtc_search_history") || "[]");
+  });
 
   useEffect(() => {
     if (passengerCountInput === "") return;
@@ -211,6 +217,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
   }, [passengerCount]);
 
   const [passengerName, setPassengerName] = useState("");
+  const [passengerPhone, setPassengerPhone] = useState("");
   const [passengerAge, setPassengerAge] = useState("");
   const [passengerGender, setPassengerGender] = useState("Male");
   const [concessionType, setConcessionType] = useState("None"); // None, School (75%), College (50%), BPL (100%)
@@ -329,6 +336,15 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     setBuses(availableBuses);
     setSearched(true);
     setBookingStep("search");
+
+    // Save to search history
+    if (origin && destination) {
+      const entry = { origin: origin.name, destination: destination.name, timestamp: Date.now() };
+      const existing = JSON.parse(localStorage.getItem("ksrtc_search_history") || "[]");
+      const deduped = [entry, ...existing.filter(e => !(e.origin === entry.origin && e.destination === entry.destination))].slice(0, 5);
+      localStorage.setItem("ksrtc_search_history", JSON.stringify(deduped));
+      setSearchHistory(deduped);
+    }
   };
 
   useEffect(() => {
@@ -414,7 +430,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
 
   const handleBookSubmit = (e) => {
     e.preventDefault();
-    if (!passengerName || !passengerAge) return;
+    if (!passengerName || !passengerAge || !passengerPhone) return;
 
     // Respect seat reservations rules
     const ladiesSeats = [5, 6, 9, 10, 13, 14];
@@ -486,6 +502,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
       passenger: passengerName,
       age: passengerAge,
       gender: passengerGender,
+      phone: passengerPhone,
       fare: finalAmount,
       date: searchDate,
       time: selectedBus.depTime,
@@ -511,6 +528,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
       bus: selectedBus.fleet.name,
       seats: selectedSeats.join(", "),
       passenger: passengerName,
+      phone: passengerPhone,
       fare: finalAmount,
       timestamp: new Date().toLocaleString()
     });
@@ -581,6 +599,26 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     <div style={{ padding: "16px", overflowY: "auto", flex: 1, paddingBottom: "max(16px, env(safe-area-inset-bottom))" }} className="elephant-watermark-container">
       {bookingStep === "search" && (
         <>
+          {/* Nearest Depot Banner */}
+          {nearbyDepots.length > 0 && (
+            <div style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "8px 12px",
+              borderRadius: "var(--radius-md)",
+              backgroundColor: "rgba(198,40,40,0.06)",
+              border: "0.5px solid rgba(198,40,40,0.2)",
+              marginBottom: 12,
+              fontSize: "11px"
+            }}>
+              <MapPin size={13} color="var(--ksrtc-red)" />
+              <span style={{ color: "var(--text-secondary)" }}>
+                Nearest depot: <strong style={{ color: "var(--text-primary)" }}>{nearbyDepots[0].name}</strong> — {nearbyDepots[0].distanceKm.toFixed(1)} km away
+              </span>
+            </div>
+          )}
+
           {/* Greeting Section */}
           <div style={{ padding: "8px 4px 16px 4px" }}>
             <div style={{ fontSize: "12px", fontFamily: "var(--font-body)", fontWeight: 500, letterSpacing: "0.12em", color: "var(--text-muted)" }}>
@@ -791,28 +829,42 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "10px", gap: "8px", flexWrap: "wrap" }}>
                       <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-primary)" }}>{t("nearby")}</div>
                       <div style={{ fontSize: "10px", color: "var(--text-secondary)" }}>
-                        {locationStatus === "detecting" ? t("locating") : locationStatus === "fallback" ? t("default_location") : t("found")}
+                        {locationStatus === "detecting" 
+                          ? t("locating") 
+                          : locationStatus === "fallback" 
+                            ? `${t("default_location")} (${lang === "ML" ? "കൊച്ചി" : "Kochi"})` 
+                            : `${t("found")} (${lang === "ML" ? "ജിപിഎസ്" : "GPS"})`}
                       </div>
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "8px" }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                       {nearbyDepots.length > 0 && (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                          {nearbyDepots.slice(0, 2).map((d) => (
-                            <div key={d.id} style={{ flex: "1 1 calc(50% - 3px)", minWidth: "110px", padding: "8px", borderRadius: "10px", backgroundColor: theme === "dark" ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.95)", border: "1px solid var(--border)" }}>
-                              <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{d.name.split(" ")[0]}</div>
-                              <div style={{ fontSize: "10px", color: "var(--text-secondary)" }}>{d.distanceKm.toFixed(1)} km</div>
-                            </div>
-                          ))}
+                        <div>
+                          <div style={{ fontSize: "9px", fontWeight: 600, color: "var(--text-muted)", marginBottom: "4px", display: "flex", alignItems: "center", gap: "4px" }}>
+                            🏢 STATIONS / DEPOTS
+                          </div>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                            {nearbyDepots.slice(0, 2).map((d) => (
+                              <div key={d.id} style={{ flex: "1 1 calc(50% - 3px)", minWidth: "110px", padding: "8px", borderRadius: "10px", backgroundColor: theme === "dark" ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.95)", border: "1px solid var(--border)" }}>
+                                <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{d.name.split(" ")[0]}</div>
+                                <div style={{ fontSize: "10px", color: "var(--text-secondary)" }}>{d.distanceKm.toFixed(1)} km</div>
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       )}
                       {nearbyRestaurants.length > 0 && (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                          {nearbyRestaurants.slice(0, 2).map((r) => (
-                            <div key={r.name} style={{ flex: "1 1 calc(50% - 3px)", minWidth: "110px", padding: "8px", borderRadius: "10px", backgroundColor: theme === "dark" ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.95)", border: "1px solid var(--border)" }}>
-                              <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.name.split(" ")[0]}</div>
-                              <div style={{ fontSize: "10px", color: "var(--text-secondary)" }}>{r.distanceKm.toFixed(1)} km</div>
-                            </div>
-                          ))}
+                        <div>
+                          <div style={{ fontSize: "9px", fontWeight: 600, color: "var(--text-muted)", marginBottom: "4px", display: "flex", alignItems: "center", gap: "4px" }}>
+                            🍔 PARTNERED RESTSTOPS
+                          </div>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                            {nearbyRestaurants.slice(0, 2).map((r) => (
+                              <div key={r.name} style={{ flex: "1 1 calc(50% - 3px)", minWidth: "110px", padding: "8px", borderRadius: "10px", backgroundColor: theme === "dark" ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.95)", border: "1px solid var(--border)" }}>
+                                <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.name.split(" ")[0]}</div>
+                                <div style={{ fontSize: "10px", color: "var(--text-secondary)" }}>{r.distanceKm.toFixed(1)} km</div>
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -863,6 +915,35 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
             </div>
           </div>
 
+          {/* Recent Search History Chips */}
+          {searchHistory.length > 0 && (
+            <div style={{ marginTop: "12px" }}>
+              <div style={{ fontSize: "10px", color: "var(--text-muted)", marginBottom: "6px", fontWeight: 600, letterSpacing: "0.08em" }}>
+                🕐 RECENT SEARCHES
+              </div>
+              <div style={{ display: "flex", gap: "6px", overflowX: "auto", paddingBottom: "4px" }}>
+                {searchHistory.map((h, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    className="btn-ghost-chip"
+                    style={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                    onClick={() => {
+                      const o = DEPOT_LIST.find(d => d.name === h.origin);
+                      const dest = DEPOT_LIST.find(d => d.name === h.destination);
+                      if (o && dest) {
+                        setOrigin(o); setOriginText(o.name);
+                        setDestination(dest); setDestText(dest.name);
+                      }
+                    }}
+                  >
+                    {h.origin.split(" ")[0]} → {h.destination.split(" ")[0]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Live Fare Strip */}
           <div style={{
             display: "flex",
@@ -904,7 +985,30 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
           {/* Bus Results List */}
           {searched && (
             <div style={{ marginTop: "16px", display: "flex", flexDirection: "column", gap: "12px" }}>
-              <h3 className="section-title" style={{ fontSize: "14px", borderBottom: "0.5px solid var(--border)", paddingBottom: "6px" }}>{t("available_fleet_schedules")}</h3>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "0.5px solid var(--border)", paddingBottom: "8px" }}>
+                <h3 className="section-title" style={{ fontSize: "14px" }}>{t("available_fleet_schedules")}</h3>
+                <div style={{ display: "flex", gap: "5px" }}>
+                  {[("fastest"), ("cheapest"), ("fewest")].map(pref => (
+                    <button
+                      key={pref}
+                      type="button"
+                      onClick={() => setSortPreference(pref)}
+                      style={{
+                        fontSize: "10px",
+                        padding: "3px 8px",
+                        borderRadius: "100px",
+                        border: sortPreference === pref ? "none" : "0.5px solid var(--border)",
+                        background: sortPreference === pref ? "var(--ksrtc-red)" : "var(--surface-2)",
+                        color: sortPreference === pref ? "#fff" : "var(--text-muted)",
+                        cursor: "pointer",
+                        fontWeight: sortPreference === pref ? 700 : 400
+                      }}
+                    >
+                      {pref === "fastest" ? "💨 Fastest" : pref === "cheapest" ? "💸 Cheapest" : "🛞 Fewest Stops"}
+                    </button>
+                  ))}
+                </div>
+              </div>
               {buses.filter(bus => {
                 if (!canBoardBus(bus)) return false;
                 if (selectedBusType === "All") return true;
@@ -924,6 +1028,10 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                   if (selectedBusType === "Super Fast") return bus.fleet.name.toLowerCase().includes("super fast") || bus.fleet.id.includes("super_fast");
                   if (selectedBusType === "Ordinary") return bus.fleet.id === "ordinary";
                   return true;
+                }).sort((a, b) => {
+                  if (sortPreference === "cheapest") return a.fare - b.fare;
+                  if (sortPreference === "fewest") return (b.fleet.speedMin || 40) - (a.fleet.speedMin || 40); // faster buses = fewer stops
+                  return a.duration - b.duration; // fastest = default
                 }).map((bus) => (
                   <div
                     key={bus.id}
@@ -1039,10 +1147,29 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                           </span>
                         )}
                       </div>
-                      <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                         <span className="font-mono" style={{ fontSize: "16px", fontWeight: 700, color: "var(--ksrtc-red)" }}>
                           ₹{bus.fare}
                         </span>
+                        <button
+                          className="btn-gold"
+                          style={{ height: "36px", padding: "0 12px", width: "auto", fontSize: "12px" }}
+                          onClick={() => {
+                            setLiveTrackingBus({
+                              ...bus,
+                              origin: origin.name,
+                              originMl: origin.nameMl,
+                              originLat: origin.lat,
+                              originLng: origin.lng,
+                              destination: destination.name,
+                              destinationMl: destination.nameMl,
+                              destinationLat: destination.lat,
+                              destinationLng: destination.lng
+                            });
+                          }}
+                        >
+                          {t("track")}
+                        </button>
                         {bus.seatsAvailable === 0 ? (
                           <button className="btn-secondary" style={{ height: "36px", padding: "0 12px", width: "auto", fontSize: "12px", borderColor: "var(--ksrtc-red)", color: "var(--ksrtc-red)", fontWeight: "bold" }} onClick={() => handleJoinWaitlistClick(bus)}>
                             WAITLIST
@@ -1324,6 +1451,19 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
               />
             </div>
 
+            <div>
+              <label style={{ fontSize: "11px", color: "var(--text-muted)" }}>Passenger No.</label>
+              <input
+                type="tel"
+                required
+                value={passengerPhone}
+                onChange={(e) => setPassengerPhone(e.target.value)}
+                placeholder="Enter 10-digit passenger number"
+                pattern="[0-9]{10}"
+                style={{ width: "100%", backgroundColor: "var(--surface-2)", color: "var(--text-primary)" }}
+              />
+            </div>
+
             <div style={{ display: "flex", gap: "10px" }}>
               <div style={{ flex: 1 }}>
                 <label style={{ fontSize: "11px", color: "var(--text-muted)" }}>{t("age")}</label>
@@ -1514,6 +1654,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                 <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--ksrtc-red)" }}>PNR: {generatedTicket.pnr}</div>
                 <div>PASSENGERS: {generatedTicket.passengerCount}</div>
                 <div>PASS: {generatedTicket.passenger} ({generatedTicket.age})</div>
+                {generatedTicket.phone && <div>PASSENGER NO.: {generatedTicket.phone}</div>}
                 <div>SEAT: {generatedTicket.seats}</div>
                 <div>DATE: {generatedTicket.date}</div>
                 <div>TIME: {generatedTicket.time}</div>

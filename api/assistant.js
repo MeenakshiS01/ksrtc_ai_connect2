@@ -1,10 +1,4 @@
-let getAIResponse;
-try {
-  const module = await import("../backend/lib/aiAssistant.js");
-  getAIResponse = module.getAIResponse;
-} catch (err) {
-  console.warn("AI Assistant module not available:", err.message);
-}
+import { getAIResponse } from "../backend/lib/aiAssistant.js";
 
 export const config = {
   runtime: "nodejs"

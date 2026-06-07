@@ -14,6 +14,7 @@ import QRScanner from "./components/QRScanner";
 import KuttanAI from "./components/KuttanAI";
 import AdminDashboard from "./components/AdminDashboard";
 import ParkingReservation from "./components/ParkingReservation";
+import JourneyFeedback from "./components/JourneyFeedback";
 
 function AppContent() {
   const { t, lang, changeLanguage } = useTranslation();
@@ -28,6 +29,19 @@ function AppContent() {
   });
   const [manualTheme, setManualTheme] = useState(() => !!localStorage.getItem("ksrtc_theme"));
   const [showChatDrawer, setShowChatDrawer] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
+  const [feedbackTicket, setFeedbackTicket] = useState(null);
+
+  // Dynamic notifications
+  const [notifications] = useState([
+    { id: 1, icon: "⚠️", title: "Ghat Section Advisory", body: "Thick fog warning at Wayanad Lakkidi Ghat pass. Speed restricted to 20 kmph.", time: "2m ago" },
+    { id: 2, icon: "✨", title: "SWIFT Gajaraj Premium", body: "Newly commissioned multi-axle Volvo sleepers added on Bengaluru routes. 10% round-trip discount active.", time: "15m ago" },
+    { id: 3, icon: "🚌", title: "Route 220 Delayed", body: "Ernakulam–Thrissur Fast service delayed by ~20 min due to traffic at Chalakudy.", time: "32m ago" },
+    { id: 4, icon: "🌧️", title: "Rain Advisory", body: "Heavy rainfall expected along Kozhikode–Wayanad corridor. Allow extra travel time.", time: "1h ago" }
+  ]);
+  const [readNotifications, setReadNotifications] = useState(() => {
+    return JSON.parse(localStorage.getItem("ksrtc_read_notifs") || "[]");
+  });
 
   useEffect(() => {
     if (manualTheme) return;
@@ -144,6 +158,19 @@ function AppContent() {
     setActiveBus(ticket);
     setActiveTab("tickets");
 
+    // Show feedback prompt for previous ticket if any exists and hasn't been rated
+    const ratedPNRs = JSON.parse(localStorage.getItem("ksrtc_rated_pnrs") || "[]");
+    const existingTickets = JSON.parse(localStorage.getItem("ksrtc_bookings") || "[]");
+    if (existingTickets.length > 0) {
+      const unrated = existingTickets.find(t => !ratedPNRs.includes(t.pnr));
+      if (unrated) {
+        setTimeout(() => {
+          setFeedbackTicket(unrated);
+          setShowFeedback(true);
+        }, 2500);
+      }
+    }
+
     (async () => {
       try {
         const response = await fetch("/api/bookings", {
@@ -234,13 +261,14 @@ function AppContent() {
           <button
             onClick={() => {
               setShowNotificationDrawer(!showNotificationDrawer);
-              setUnreadNotifications(false);
             }}
             style={{ background: "none", border: "none", color: "var(--text-secondary)", cursor: "pointer", position: "relative" }}
           >
-            <Bell size={18} color={unreadNotifications ? "var(--ksrtc-red)" : "var(--text-secondary)"} />
-            {unreadNotifications && (
-              <span style={{ position: "absolute", top: -2, right: -2, width: 6, height: 6, backgroundColor: "var(--ksrtc-red)", borderRadius: "50%" }}></span>
+            <Bell size={18} color={notifications.filter(n => !readNotifications.includes(n.id)).length > 0 ? "var(--ksrtc-red)" : "var(--text-secondary)"} />
+            {notifications.filter(n => !readNotifications.includes(n.id)).length > 0 && (
+              <span style={{ position: "absolute", top: -4, right: -4, minWidth: 14, height: 14, backgroundColor: "var(--ksrtc-red)", borderRadius: "7px", fontSize: "8px", fontWeight: "bold", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 3px" }}>
+                {notifications.filter(n => !readNotifications.includes(n.id)).length}
+              </span>
             )}
           </button>
         </div>
@@ -286,6 +314,7 @@ function AppContent() {
                         <div><strong>Route:</strong> {ticket.origin} → {ticket.destination}</div>
                         <div><strong>Class:</strong> {ticket.busName}</div>
                         <div><strong>Passenger:</strong> {ticket.passenger} ({ticket.age})</div>
+                        {ticket.phone && <div><strong>Passenger No.:</strong> {ticket.phone}</div>}
                         <div><strong>Seat(s):</strong> {ticket.seats}</div>
                         <div style={{ color: "var(--kasavu-light)", fontWeight: "bold" }}>Amount Paid: ₹{ticket.fare}</div>
                       </div>
@@ -446,7 +475,7 @@ function AppContent() {
         )}
       </main>
 
-      {/* Notifications overlay drawer */}
+      {/* Dynamic Notifications overlay drawer */}
       {showNotificationDrawer && (
         <div style={{
           position: "absolute",
@@ -456,7 +485,7 @@ function AppContent() {
           right: 0,
           zIndex: 50,
           borderLeft: "1px solid var(--border)",
-          backgroundColor: theme === 'dark' ? 'rgba(28,28,30,0.95)' : 'rgba(255,255,255,0.95)',
+          backgroundColor: theme === 'dark' ? 'rgba(28,28,30,0.97)' : 'rgba(255,255,255,0.97)',
           backdropFilter: "blur(20px)",
           WebkitBackdropFilter: "blur(20px)"
         }}>
@@ -467,14 +496,32 @@ function AppContent() {
             </div>
             
             <div style={{ display: "flex", flexDirection: "column", gap: 8, overflowY: "auto" }}>
-              <div className="ksrtc-card" style={{ fontSize: "11px" }}>
-                <strong>⚠️ Ghat Section Advisory</strong>
-                <p style={{ color: "var(--text-secondary)", marginTop: 2 }}>Thick fog warning at Wayanad Lakkidi Ghat pass. Speed restricted to 20 kmph.</p>
-              </div>
-              <div className="ksrtc-card" style={{ fontSize: "11px" }}>
-                <strong>✨ SWIFT Gajaraj Premium</strong>
-                <p style={{ color: "var(--text-secondary)", marginTop: 2 }}>Newly commissioned multi-axle Volvo sleepers added on Bengaluru routes. 10% round-trip discount active.</p>
-              </div>
+              {notifications.map((n) => {
+                const isRead = readNotifications.includes(n.id);
+                return (
+                  <div
+                    key={n.id}
+                    className="ksrtc-card"
+                    style={{
+                      fontSize: "11px",
+                      opacity: isRead ? 0.55 : 1,
+                      borderLeft: isRead ? undefined : "3px solid var(--ksrtc-red)",
+                      cursor: "pointer"
+                    }}
+                    onClick={() => {
+                      const updated = [...readNotifications, n.id];
+                      setReadNotifications(updated);
+                      localStorage.setItem("ksrtc_read_notifs", JSON.stringify(updated));
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 2 }}>
+                      <strong>{n.icon} {n.title}</strong>
+                      <span style={{ fontSize: "9px", color: "var(--text-muted)", whiteSpace: "nowrap", marginLeft: 6 }}>{n.time}</span>
+                    </div>
+                    <p style={{ color: "var(--text-secondary)", marginTop: 2 }}>{n.body}</p>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -509,6 +556,14 @@ function AppContent() {
         >
           <Bot size={24} />
         </button>
+      )}
+
+      {/* Journey Feedback Modal */}
+      {showFeedback && feedbackTicket && (
+        <JourneyFeedback
+          ticket={feedbackTicket}
+          onDismiss={() => { setShowFeedback(false); setFeedbackTicket(null); }}
+        />
       )}
 
       {/* Kuttan AI Chat Slide-up Drawer */}

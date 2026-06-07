@@ -4,7 +4,13 @@ const LOCAL_KUTTAN_INTELLIGENCE = [
   { keywords: ["swift", "premium", "garuda", "gajaraj", "സ്വിഫ്റ്റ്", "गजরাজ"], response: "KSRTC SWIFT operates premium services like Gajaraj Sleeper, Minnal AC, and Garuda. They run on long-distance routes and will merge back into core KSRTC in 2031." },
   { keywords: ["sos", "safety", "emergency", "police", "അടിയന്തര", "உதவி", "सुरक्षा"], response: "If there is an emergency, press the red SOS button. It shares your DMS coordinates with the control desk, notifies local police, and sounds a distress buzzer." },
   { keywords: ["food", "order", "restaurant", "ഭക്ഷണം", "உணவு", "खाना"], response: "Use the Food tab to order from certified route partners. Orders lock out automatically when the bus comes within 5km of the restaurant." },
-  { keywords: ["lost", "found", "bag", "items", "നഷ്ടപ്പെട്ടു", "தொலைந்த", "खोया"], response: "File a claim report in the Lost & Found section. Depot managers will audit the luggage logs and verify claims via conduct logs." }
+  { keywords: ["lost", "found", "bag", "items", "നഷ്ടപ്പെട്ടു", "தொலைந்த", "खोया"], response: "File a claim report in the Lost & Found section. Depot managers will audit the luggage logs and verify claims via conduct logs." },
+  { keywords: ["timetable", "schedule", "timing", "time table", "when", "ഷെഡ്യൂൾ", "समय सारणी"], response: "KSRTC buses run from 4:00 AM to midnight across Kerala. Use the Journey Planner tab to search buses by origin, destination, and departure time. Gajaraj overnight sleepers depart between 9 PM and 11 PM." },
+  { keywords: ["luggage", "baggage", "weight", "bag limit", "ലഗേജ്", "बैगेज"], response: "Each passenger may carry up to 15kg of luggage free of charge on Ordinary/Fast services. Excess luggage above 15kg is charged ₹2/kg. Gajaraj sleepers allow 20kg free with underseat storage. Large items like bicycles require special permits from the depot." },
+  { keywords: ["senior", "elderly", "old age", "aged", "pensioner", "മുതിർന്ന", "वरिष्ठ"], response: "Senior citizens (60+ years) receive a 25% fare concession on all KSRTC bus classes. Disabled veterans and freedom fighters get full 100% waivers. Please carry valid government ID proof when availing these concessions." },
+  { keywords: ["cancel", "refund", "cancellation", "return", "റദ്ദ്", "रद्द"], response: "Online bookings cancelled more than 24 hours before departure receive 90% refund. Cancellations 6–24 hours before get 50% refund. Cancellations under 6 hours or no-shows are non-refundable. Visit the My Tickets tab and use the cancel option." },
+  { keywords: ["pass", "monthly pass", "weekly", "season ticket", "പാസ്", "पास"], response: "KSRTC monthly passes are available at any major depot. Monthly passes for specific routes cost ₹0.45/km × average daily distance × 25 days. Renewal can be done at depot counters or via authorized agents. Digital passes are being rolled out in 2025." },
+  { keywords: ["pink", "women seat", "ladies seat", "female", "women", "girl", "lady", "pink seat", "സ്ത്രീ", "महिला"], response: "Seats 5, 6, 9, 10, 13, 14 on all buses are reserved as Pink Seats for female passengers. Late-night services (10 PM–6 AM) allow women to request drop-offs outside designated stops. The KSRTC Women Safety helpline is 9447071021." }
 ];
 
 const buildSystemPrompt = (lang = "EN") => {
@@ -48,6 +54,8 @@ const callOpenAI = async (query, lang) => {
     });
 
     if (!response.ok) {
+      const errorText = await response.text();
+      console.warn(`OpenAI request failed with status ${response.status}:`, errorText);
       return null;
     }
 
@@ -63,7 +71,8 @@ const callOpenAI = async (query, lang) => {
 const callGemini = async (query, lang) => {
   if (!process.env.GOOGLE_GEMINI_API_KEY) return null;
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${process.env.GOOGLE_GEMINI_API_KEY}`;
+    // Changed model from gemini-2.5-flash (which doesn't exist yet) to gemini-1.5-flash
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${process.env.GOOGLE_GEMINI_API_KEY}`;
     const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -75,6 +84,8 @@ const callGemini = async (query, lang) => {
     });
 
     if (!response.ok) {
+      const errorText = await response.text();
+      console.warn(`Gemini request failed with status ${response.status}:`, errorText);
       return null;
     }
 

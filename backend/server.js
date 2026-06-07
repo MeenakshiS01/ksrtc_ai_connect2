@@ -3,16 +3,70 @@ import express from "express";
 import cors from "cors";
 import { getAIResponse } from "./lib/aiAssistant.js";
 import { predictETA } from "./lib/etaModel.js";
-import { readBookings, addBooking, getBooking } from "./lib/bookingsStore.js";
+import { readBookings, addBooking, getBooking, getDbStatus } from "./lib/bookingsStore.js";
 
 const app = express();
 const port = process.env.PORT || 4000;
 
+// Rate limiting middleware: max 120 requests per minute per IP
+const ipRequestCounts = new Map();
+setInterval(() => ipRequestCounts.clear(), 60000); // Clear every minute
+
+const rateLimiter = (req, res, next) => {
+  const ip = req.ip || req.headers["x-forwarded-for"] || req.socket.remoteAddress;
+  const currentCount = ipRequestCounts.get(ip) || 0;
+  if (currentCount >= 120) {
+    return res.status(429).json({ error: "Too many requests. Please try again later." });
+  }
+  ipRequestCounts.set(ip, currentCount + 1);
+  next();
+};
+
 app.use(cors());
 app.use(express.json());
+app.use(rateLimiter);
+
+// Incoming request logging middleware
+app.use((req, res, next) => {
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  next();
+});
 
 app.get("/api/ping", (req, res) => {
   res.json({ status: "ok", service: "KSRTC AI backend" });
+});
+
+app.get("/api/health", async (req, res) => {
+  const dbStatus = await getDbStatus();
+  
+  let mlServiceStatus = "not_configured";
+  const mlServiceUrl = process.env.ML_SERVICE_URL;
+  if (mlServiceUrl) {
+    try {
+      const mlResponse = await fetch(`${mlServiceUrl}/health`, { signal: AbortSignal.timeout(2000) });
+      if (mlResponse.ok) {
+        const mlData = await mlResponse.json();
+        mlServiceStatus = mlData.status === "healthy" ? "healthy" : "degraded";
+      } else {
+        mlServiceStatus = "unhealthy";
+      }
+    } catch (err) {
+      mlServiceStatus = "unreachable";
+    }
+  }
+
+  const overallStatus = dbStatus === "connected" && (mlServiceStatus === "healthy" || mlServiceStatus === "not_configured")
+    ? "healthy"
+    : "degraded";
+
+  res.json({
+    status: overallStatus,
+    timestamp: new Date().toISOString(),
+    services: {
+      database: dbStatus,
+      mlService: mlServiceStatus
+    }
+  });
 });
 
 app.post("/api/assistant", async (req, res) => {
@@ -21,7 +75,7 @@ app.post("/api/assistant", async (req, res) => {
     const result = await getAIResponse({ query, lang, thinkMode });
     res.json(result);
   } catch (error) {
-    console.error(error);
+    console.error("Assistant error:", error);
     res.status(500).json({ error: "Failed to process assistant request" });
   }
 });
@@ -33,24 +87,24 @@ const getPredictETAParams = (req) => {
   return req.body || {};
 };
 
-app.get("/api/predict-eta", (req, res) => {
+app.get("/api/predict-eta", async (req, res) => {
   try {
     const { distanceKm, hour, dayOfWeek, busClass } = getPredictETAParams(req);
-    const result = predictETA({ distanceKm, hour, dayOfWeek, busClass });
+    const result = await predictETA({ distanceKm, hour, dayOfWeek, busClass });
     res.json(result);
   } catch (error) {
-    console.error(error);
+    console.error("Predict ETA error:", error);
     res.status(500).json({ error: "Failed to predict ETA" });
   }
 });
 
-app.post("/api/predict-eta", (req, res) => {
+app.post("/api/predict-eta", async (req, res) => {
   try {
     const { distanceKm, hour, dayOfWeek, busClass } = getPredictETAParams(req);
-    const result = predictETA({ distanceKm, hour, dayOfWeek, busClass });
+    const result = await predictETA({ distanceKm, hour, dayOfWeek, busClass });
     res.json(result);
   } catch (error) {
-    console.error(error);
+    console.error("Predict ETA error:", error);
     res.status(500).json({ error: "Failed to predict ETA" });
   }
 });
@@ -60,7 +114,7 @@ app.get("/api/bookings", async (req, res) => {
     const bookings = await readBookings();
     res.json(bookings);
   } catch (error) {
-    console.error(error);
+    console.error("Read bookings error:", error);
     res.status(500).json({ error: "Failed to read bookings" });
   }
 });
@@ -73,7 +127,7 @@ app.get("/api/bookings/:pnr", async (req, res) => {
     }
     res.json(booking);
   } catch (error) {
-    console.error(error);
+    console.error("Read booking error:", error);
     res.status(500).json({ error: "Failed to read booking" });
   }
 });
@@ -87,7 +141,7 @@ app.post("/api/bookings", async (req, res) => {
     const savedBooking = await addBooking(booking);
     res.status(201).json(savedBooking);
   } catch (error) {
-    console.error(error);
+    console.error("Save booking error:", error);
     res.status(500).json({ error: "Failed to save booking" });
   }
 });
@@ -116,8 +170,30 @@ app.get("/api/track/:pnr", async (req, res) => {
 
     res.json({ booking, routeWaypoints, status: "on route" });
   } catch (error) {
-    console.error(error);
+    console.error("Load tracking error:", error);
     res.status(500).json({ error: "Failed to load tracking data" });
+  }
+});
+
+// Retraining trigger endpoint
+app.post("/api/train-model", async (req, res) => {
+  const mlServiceUrl = process.env.ML_SERVICE_URL;
+  if (!mlServiceUrl) {
+    return res.status(501).json({ error: "ML Service not configured. Cannot retrain." });
+  }
+  try {
+    const response = await fetch(`${mlServiceUrl}/train-model`, {
+      method: "POST"
+    });
+    if (response.ok) {
+      const data = await response.json();
+      res.json(data);
+    } else {
+      res.status(response.status).json({ error: "ML Service training failed" });
+    }
+  } catch (error) {
+    console.error("Failed to trigger ML service retraining:", error.message);
+    res.status(500).json({ error: "Failed to connect to ML Service" });
   }
 });
 
