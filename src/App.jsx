@@ -319,7 +319,7 @@ function AppContent() {
                         <div style={{ color: "var(--kasavu-light)", fontWeight: "bold" }}>Amount Paid: ₹{ticket.fare}</div>
                       </div>
                       <div style={{ minWidth: "110px", display: "flex", justifyContent: "center", alignItems: "center" }}>
-                        <img src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(`PNR:${ticket.pnr}|${ticket.origin}→${ticket.destination}|${ticket.date} ${ticket.time}`)}`} alt={`Ticket QR ${ticket.pnr}`} style={{ width: "100px", height: "100px", objectFit: "cover", borderRadius: "10px", border: "1px solid var(--border)" }} />
+                        <img src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(`PNR:${ticket.pnr}\nPassenger:${ticket.passenger}\nRoute:${ticket.origin}→${ticket.destination}\nDate:${ticket.date} ${ticket.time}\nFare:₹${ticket.fare}`)}`} alt={`Ticket QR ${ticket.pnr}`} style={{ width: "100px", height: "100px", objectFit: "cover", borderRadius: "10px", border: "1px solid var(--border)" }} />
                       </div>
                     </div>
 
@@ -349,6 +349,19 @@ function AppContent() {
                         }
                       }}>
                         Share Ticket
+                      </button>
+                      <button className="btn-primary" style={{ flex: 1, padding: "5px", fontSize: "11px", backgroundColor: "var(--ksrtc-red)", color: "white", border: "none" }} onClick={() => {
+                        const qs = new URLSearchParams({
+                          pnr: ticket.pnr,
+                          passengerName: ticket.passenger,
+                          origin: ticket.origin,
+                          destination: ticket.destination,
+                          travelDate: ticket.date,
+                          fare: ticket.fare
+                        }).toString();
+                        window.open(`/api/download-ticket?${qs}`, "_blank");
+                      }}>
+                        Download PDF
                       </button>
                     </div>
                   </div>
