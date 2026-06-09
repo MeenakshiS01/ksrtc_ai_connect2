@@ -207,8 +207,15 @@ function AppContent() {
         WebkitBackdropFilter: 'blur(20px)',
         paddingTop: "max(8px, env(safe-area-inset-top))"
       }}>
-        {/* Top Row: Logo & Actions */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+        {/* Top Row: Real-time IST clock */}
+        <div style={{ display: "flex", justifyContent: "center", width: "100%", fontSize: "10px", fontFamily: "var(--font-mono)", color: "var(--text-muted)", paddingBottom: "4px" }}>
+          <span style={{ letterSpacing: "0.05em", fontWeight: 500 }}>
+            {locationName} &bull; <span style={{ color: "var(--ksrtc-red)", fontWeight: "bold" }}>{time.toLocaleTimeString('en-IN', { hour12: false })}</span> IST
+          </span>
+        </div>
+
+        {/* Top Row (now Bottom): Logo & Actions */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", paddingTop: "4px" }}>
           {/* Left: KSRTC Logo and Title */}
           <div style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0 }} onClick={() => { setActiveTab("home"); window.location.hash = ""; }}>
             <svg width="22" height="22" viewBox="0 0 100 100">
