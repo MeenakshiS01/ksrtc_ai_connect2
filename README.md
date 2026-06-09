@@ -65,7 +65,7 @@ npm run build
 1. Install the Vercel CLI if needed: `npm install -g vercel`
 2. Run `vercel login` and `vercel` from the project root.
 3. Ensure the following environment variables are configured in Vercel:
-   - `VITE_GOOGLE_MAPS_API_KEY`
+   - `VITE_GOOGLE_MAPS_API_KEY` (required for accurate depot maps and distances)
    - `OPENAI_API_KEY` or `GOOGLE_GEMINI_API_KEY`
 4. Vercel will build the frontend with `vite build` and deploy API routes from `api/*.js`.
 

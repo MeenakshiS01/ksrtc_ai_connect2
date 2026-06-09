@@ -197,87 +197,100 @@ function AppContent() {
       {/* Top Header Section — Mobile-responsive */}
       <header style={{
         display: "flex",
-        flexWrap: "wrap",
-        justifyContent: "space-between",
-        alignItems: "center",
+        flexDirection: "column",
         padding: "8px 12px",
-        gap: "6px",
+        gap: "4px",
         zIndex: 20,
-        minHeight: "48px",
         borderBottom: theme === 'dark' ? '0.5px solid var(--carbon-600)' : '0.5px solid var(--white-300)',
         backgroundColor: theme === 'dark' ? 'rgba(13,13,13,0.85)' : 'rgba(255,255,255,0.90)',
         backdropFilter: 'blur(20px)',
         WebkitBackdropFilter: 'blur(20px)',
         paddingTop: "max(8px, env(safe-area-inset-top))"
       }}>
-        {/* Left: KSRTC Logo and Title */}
-        <div style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0 }} onClick={() => { setActiveTab("home"); window.location.hash = ""; }}>
-          <svg width="22" height="22" viewBox="0 0 100 100">
-            <circle cx="50" cy="50" r="44" fill={theme === "dark" ? "none" : "#C62828"} stroke={theme === "dark" ? "#FFFFFF" : "#C62828"} strokeWidth="8" />
-            <path d="M68,52 C71,48 75,50 79,53 C81,54 82,59 81,63 C79,68 75,70 71,67 C69,65 68,59 68,52 Z M45,60 C41,64 34,64 30,56 C28,52 26,40 34,32 C42,24 54,28 58,36 C60,40 62,48 58,54 C54,60 50,58 45,60 Z M26,44 C22,44 18,48 18,52 C18,58 22,60 23,58 C25,56 26,45 26,44 Z" fill={theme === "dark" ? "#FFFFFF" : "#FFFFFF"} />
-          </svg>
-          <div>
-            <h1 style={{ fontSize: "13px", fontWeight: "900", letterSpacing: "0.05em", color: "var(--ksrtc-red)", display: "flex", alignItems: "center", gap: 4, margin: 0, lineHeight: 1.2 }}>
-              KSRTC
-            </h1>
-            <span style={{ fontSize: "7px", color: "var(--text-muted)", display: "block", lineHeight: 1 }}>CONNECT super-app</span>
+        {/* Top Row: Logo & Actions */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+          {/* Left: KSRTC Logo and Title */}
+          <div style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0 }} onClick={() => { setActiveTab("home"); window.location.hash = ""; }}>
+            <svg width="22" height="22" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="44" fill={theme === "dark" ? "none" : "#C62828"} stroke={theme === "dark" ? "#FFFFFF" : "#C62828"} strokeWidth="8" />
+              <path d="M68,52 C71,48 75,50 79,53 C81,54 82,59 81,63 C79,68 75,70 71,67 C69,65 68,59 68,52 Z M45,60 C41,64 34,64 30,56 C28,52 26,40 34,32 C42,24 54,28 58,36 C60,40 62,48 58,54 C54,60 50,58 45,60 Z M26,44 C22,44 18,48 18,52 C18,58 22,60 23,58 C25,56 26,45 26,44 Z" fill={theme === "dark" ? "#FFFFFF" : "#FFFFFF"} />
+            </svg>
+            <div>
+              <h1 style={{ fontSize: "13px", fontWeight: "900", letterSpacing: "0.05em", color: "var(--ksrtc-red)", display: "flex", alignItems: "center", gap: 4, margin: 0, lineHeight: 1.2 }}>
+                KSRTC
+              </h1>
+              <span style={{ fontSize: "7px", color: "var(--text-muted)", display: "block", lineHeight: 1 }}>CONNECT super-app</span>
+            </div>
+          </div>
+
+          {/* Right: Language selector, theme toggle, notifications */}
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+            <div style={{
+              display: "flex",
+              backgroundColor: theme === "dark" ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)",
+              padding: "2px",
+              borderRadius: "16px",
+              border: "1px solid var(--border)"
+            }}>
+              {["ML", "EN", "TA", "HI", "BN"].map((l) => (
+                <button
+                  key={l}
+                  onClick={() => changeLanguage(l)}
+                  style={{
+                    border: "none",
+                    background: lang === l ? "var(--ksrtc-red)" : "none",
+                    fontSize: "8.5px",
+                    fontWeight: "900",
+                    padding: "4px 6px",
+                    borderRadius: "12px",
+                    cursor: "pointer",
+                    color: lang === l ? "#FFFFFF" : "var(--text-secondary)",
+                    lineHeight: 1
+                  }}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+
+            <button
+              onClick={toggleTheme}
+              type="button"
+              aria-label="Toggle light or dark mode"
+              style={{ background: "none", border: "none", color: "var(--text-secondary)", cursor: "pointer", padding: "4px", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center" }}
+            >
+              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+
+            <button
+              onClick={() => {
+                setShowNotificationDrawer(!showNotificationDrawer);
+              }}
+              style={{ background: "none", border: "none", color: "var(--text-secondary)", cursor: "pointer", position: "relative", padding: "4px", display: "flex", alignItems: "center", justifyContent: "center" }}
+            >
+              <Bell size={16} color={notifications.filter(n => !readNotifications.includes(n.id)).length > 0 ? "var(--ksrtc-red)" : "var(--text-secondary)"} />
+              {notifications.filter(n => !readNotifications.includes(n.id)).length > 0 && (
+                <span style={{ position: "absolute", top: -2, right: -2, minWidth: 13, height: 13, backgroundColor: "var(--ksrtc-red)", borderRadius: "7px", fontSize: "7px", fontWeight: "bold", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 2px" }}>
+                  {notifications.filter(n => !readNotifications.includes(n.id)).length}
+                </span>
+              )}
+            </button>
           </div>
         </div>
 
-        {/* Center: Real-time IST clock — hidden on very small screens */}
-        <div className="font-mono" style={{ fontSize: "11px", color: "var(--text-secondary)", flex: "0 1 auto", textAlign: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+        {/* Bottom Row: Real-time IST clock — hidden on very small screens */}
+        <div className="font-mono" style={{
+          fontSize: "10px",
+          color: "var(--text-secondary)",
+          textAlign: "center",
+          width: "100%",
+          paddingTop: "2px",
+          borderTop: theme === 'dark' ? '0.5px solid rgba(255,255,255,0.05)' : '0.5px solid rgba(0,0,0,0.05)'
+        }}>
           <span className="header-clock-location" style={{ display: "inline" }}>
             {activeBus && activeBus.origin ? activeBus.origin.substring(0, 8).toUpperCase() : "KOCHI"} ·{" "}
           </span>
           {currentTime}
-        </div>
-
-        {/* Right: Language selector, theme toggle, notifications */}
-        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-          <div style={{ display: "flex", backgroundColor: "rgba(255,255,255,0.05)", padding: "2px", borderRadius: "16px", border: "1px solid var(--border)" }}>
-            {["ML", "EN", "TA", "HI", "BN"].map((l) => (
-              <button
-                key={l}
-                onClick={() => changeLanguage(l)}
-                style={{
-                  border: "none",
-                  background: lang === l ? "var(--ksrtc-red)" : "none",
-                  fontSize: "7.5px",
-                  fontWeight: "900",
-                  padding: "3px 5px",
-                  borderRadius: "12px",
-                  cursor: "pointer",
-                  color: lang === l ? "#FFFFFF" : "var(--text-secondary)",
-                  lineHeight: 1
-                }}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
-
-          <button
-            onClick={toggleTheme}
-            type="button"
-            aria-label="Toggle light or dark mode"
-            style={{ background: "none", border: "none", color: "var(--text-secondary)", cursor: "pointer", padding: "4px", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center" }}
-          >
-            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
-
-          <button
-            onClick={() => {
-              setShowNotificationDrawer(!showNotificationDrawer);
-            }}
-            style={{ background: "none", border: "none", color: "var(--text-secondary)", cursor: "pointer", position: "relative", padding: "4px", display: "flex", alignItems: "center", justifyContent: "center" }}
-          >
-            <Bell size={16} color={notifications.filter(n => !readNotifications.includes(n.id)).length > 0 ? "var(--ksrtc-red)" : "var(--text-secondary)"} />
-            {notifications.filter(n => !readNotifications.includes(n.id)).length > 0 && (
-              <span style={{ position: "absolute", top: -2, right: -2, minWidth: 13, height: 13, backgroundColor: "var(--ksrtc-red)", borderRadius: "7px", fontSize: "7px", fontWeight: "bold", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 2px" }}>
-                {notifications.filter(n => !readNotifications.includes(n.id)).length}
-              </span>
-            )}
-          </button>
         </div>
       </header>
 

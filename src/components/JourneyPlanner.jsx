@@ -716,7 +716,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
               KERALA STATE TRANSPORT
             </div>
             <div className="display-title" style={{ marginTop: "4px" }}>
-              {lang === "ML" ? "എവിടെ പോകണം?" : "Where to?"}
+              {t("where_to")}
             </div>
           </div>
 

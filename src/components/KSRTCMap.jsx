@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useTranslation } from "../i18n";
-import { APIProvider, Map, AdvancedMarker, InfoWindow, useMap } from "@vis.gl/react-google-maps";
+import { APIProvider, Map, Marker, InfoWindow, useMap } from "@vis.gl/react-google-maps";
 import { AlertCircle } from "lucide-react";
 
 export const MAP_STYLES = [
@@ -608,7 +608,7 @@ export default function KSRTCMap({
 
           {/* Render Depot Markers */}
           {depots && depots.map((d, idx) => (
-            <AdvancedMarker
+            <Marker
               key={d.id || idx}
               position={{ lat: d.lat, lng: d.lng }}
               title={d.name}
@@ -618,7 +618,7 @@ export default function KSRTCMap({
 
           {/* Render Active Bus Marker */}
           {activeBus && activeBus.position && (
-            <AdvancedMarker
+            <Marker
               position={{ lat: activeBus.position.lat, lng: activeBus.position.lng }}
               title={activeBus.fleet ? activeBus.fleet.name : "KSRTC Live Bus"}
             />
@@ -626,7 +626,7 @@ export default function KSRTCMap({
 
           {/* Render Multiple simulated buses */}
           {buses && buses.map((bus) => (
-            <AdvancedMarker
+            <Marker
               key={bus.id}
               position={{ lat: bus.lat, lng: bus.lng }}
               title={bus.busNo || "KSRTC Bus"}

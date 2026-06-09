@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Phone, Clock, Navigation } from "lucide-react";
 import { useTranslation } from "../i18n";
-import KSRTCMap from "./KSRTCMap";
+import KSRTCMap, { DEFAULT_CENTER } from "./KSRTCMap";
 import { DEPOT_LIST } from "../data/depots";
 import { computeDistance } from "../hooks/useKSRTCTracker";
 
@@ -151,5 +151,3 @@ export default function DepotFinder() {
     </div>
   );
 }
-
-const DEFAULT_CENTER = { lat: 10.8505, lng: 76.2711 };

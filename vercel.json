@@ -1,6 +1,22 @@
 {
   "version": 2,
-  "rewrites": [
-    { "source": "/api/track/:pnr", "destination": "/api/track.js?pnr=:pnr" }
+  "builds": [
+    {
+      "src": "package.json",
+      "use": "@vercel/static-build",
+      "config": {
+        "distDir": "dist"
+      }
+    },
+    {
+      "src": "api/**/*.js",
+      "use": "@vercel/node"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/api/track/(.*)",
+      "dest": "/api/track.js?pnr=$1"
+    }
   ]
 }

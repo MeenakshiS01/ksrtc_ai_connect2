@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState } from "react";
 
 export const translations = {
   ML: {
+    where_to: "എവിടെ പോകണം?",
     book_ticket: "ടിക്കറ്റ് ബുക്ക് ചെയ്യൂ",
     live_track: "ലൈവ് ട്രാക്കിംഗ്",
     order_food: "ഭക്ഷണം ഓർഡർ ചെയ്യൂ",
@@ -93,6 +94,7 @@ export const translations = {
     scan_qr: "ബസ് ക്യുആർ സ്കാൻ ചെയ്യുക"
   },
   EN: {
+    where_to: "Where to?",
     book_ticket: "Book Ticket",
     live_track: "Live Tracking",
     order_food: "Order Food",
@@ -188,6 +190,7 @@ export const translations = {
     scan_qr: "Scan Smart ETM QR"
   },
   TA: {
+    where_to: "எங்கு செல்ல வேண்டும்?",
     book_ticket: "டி‌க்கெ‌ட் புக் செ‌ய்க",
     live_track: "நேரடி கண்‌காணிப்‌பு",
     order_food: "உணவு ஆர்‌டர் செ‌ய்க",
@@ -266,6 +269,7 @@ export const translations = {
     scan_qr: "ETM QR ஸ்கேன் செய்க"
   },
   HI: {
+    where_to: "कहाँ जाना है?",
     book_ticket: "टिकट बुक करें",
     live_track: "लाइव ट्रैकिंग",
     order_food: "खाना ऑर्डर करें",
@@ -361,6 +365,7 @@ export const translations = {
     scan_qr: "स्मार्ट ETM QR स्कैन करें"
   },
   BN: {
+    where_to: "কোথায় যাবেন?",
     book_ticket: "টিকিট বুক করুন",
     live_track: "লাইভ ট্র্যাকিং",
     order_food: "খাবার অর্ডার করুন",
