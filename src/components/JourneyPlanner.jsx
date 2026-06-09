@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Search, MapPin, Calendar, Users, ShieldAlert, Award, Clock } from "lucide-react";
+import QRCode from "qrcode";
 import { DEPOT_LIST } from "../data/depots";
 import { FLEET_TYPES } from "../data/fleet";
 import { useTranslation } from "../i18n";
@@ -222,6 +223,15 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
   const [passengerGender, setPassengerGender] = useState("Male");
   const [concessionType, setConcessionType] = useState("None"); // None, School (75%), College (50%), BPL (100%)
   const [generatedTicket, setGeneratedTicket] = useState(null);
+  const [qrCodeUrl, setQrCodeUrl] = useState("");
+
+  useEffect(() => {
+    if (generatedTicket?.pnr) {
+      QRCode.toDataURL(`PNR:${generatedTicket.pnr}`, { width: 150, margin: 1 })
+        .then(setQrCodeUrl)
+        .catch(console.error);
+    }
+  }, [generatedTicket?.pnr]);
   const [passengerDisabled, setPassengerDisabled] = useState(false);
   const [showWaitlistModal, setShowWaitlistModal] = useState(false);
   const [waitlistedBus, setWaitlistedBus] = useState(null);
@@ -679,11 +689,6 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     alert(`Success! You have joined the Waitlist for ${waitlistedBus.fleet.name}. Waitlist ID: ${waitlistEntry.id}. You will be notified of any cancellations.`);
     setShowWaitlistModal(false);
     setWaitlistedBus(null);
-  };
-
-  const getQRDataUrl = (pnr) => {
-    // Generate SVG QR representation directly in React
-    return `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=PNR:${pnr}`;
   };
 
   return (
@@ -1773,7 +1778,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
             <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
               {/* QR Code */}
               <div style={{ flexShrink: 0, border: "1px solid var(--border)", padding: "4px", borderRadius: "8px", backgroundColor: "#ffffff" }}>
-                <img src={getQRDataUrl(generatedTicket.pnr)} alt="Ticket QR Code" style={{ width: "100px", height: "100px", display: "block" }} />
+                <img src={qrCodeUrl} alt="Ticket QR Code" style={{ width: "100px", height: "100px", display: "block" }} />
               </div>
 
               {/* Details */}
@@ -1845,18 +1850,67 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                 Share Pass
               </button>
               <button className="btn-primary" style={{ flex: "1 1 calc(50% - 4px)", height: "40px", fontSize: "12px", display: "flex", alignItems: "center", justifyContent: "center", gap: "4px" }} onClick={() => {
-                const qs = new URLSearchParams({
-                  pnr: generatedTicket.pnr,
-                  passengerName: generatedTicket.passenger,
-                  phoneNumber: generatedTicket.phone || "N/A",
-                  origin: generatedTicket.origin,
-                  destination: generatedTicket.destination,
-                  travelDate: generatedTicket.date,
-                  fare: generatedTicket.fare,
-                  busName: generatedTicket.busName,
-                  busNumber: generatedTicket.busNumber || `KL-15-SW-${Math.floor(1000 + Math.random() * 9000)}`
-                }).toString();
-                window.open(`/api/download-ticket?${qs}`, "_blank");
+                const ticket = generatedTicket;
+                const printWin = window.open("", "_blank");
+                if (!printWin) { alert("Please allow popups to download PDF"); return; }
+                printWin.document.write(`<!DOCTYPE html><html><head><title>KSRTC Ticket ${ticket.pnr}</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap');
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Inter',sans-serif;background:#f5f5f5;display:flex;justify-content:center;padding:40px 20px}
+  .ticket{background:#fff;width:500px;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.12)}
+  .header{background:#C62828;color:#fff;padding:24px;text-align:center}
+  .header h1{font-size:18px;font-weight:900;letter-spacing:0.1em}
+  .header p{font-size:11px;margin-top:4px;opacity:0.85;letter-spacing:0.15em}
+  .body{padding:24px}
+  .route{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:20px;padding-bottom:16px;border-bottom:1px dashed #ddd}
+  .route .city{font-size:16px;font-weight:700;text-transform:uppercase}
+  .route .arrow{font-size:20px;color:#C62828}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px;margin-bottom:20px}
+  .field label{font-size:9px;color:#999;letter-spacing:0.08em;text-transform:uppercase;display:block;margin-bottom:2px}
+  .field value{font-size:13px;font-weight:600;color:#222;display:block}
+  .qr-section{text-align:center;padding:20px;border-top:1px dashed #ddd;margin-top:8px}
+  .qr-section img{width:120px;height:120px}
+  .qr-section .pnr{font-size:15px;font-weight:900;color:#C62828;margin-top:8px}
+  .eco{background:#E8F5E9;color:#2E7D32;text-align:center;padding:10px;font-size:11px;font-weight:600;border-radius:8px;margin-top:12px}
+  .footer{background:#fafafa;text-align:center;padding:16px;font-size:9px;color:#999;border-top:1px solid #eee}
+  @media print{body{background:#fff;padding:0}.ticket{box-shadow:none;width:100%}}
+</style></head><body>
+<div class="ticket">
+  <div class="header">
+    <h1>KERALA STATE ROAD TRANSPORT CORPORATION</h1>
+    <p>PASSENGER STATUS CERTIFICATE</p>
+  </div>
+  <div class="body">
+    <div class="route">
+      <span class="city">${ticket.origin}</span>
+      <span class="arrow">→</span>
+      <span class="city">${ticket.destination}</span>
+    </div>
+    <div class="grid">
+      <div class="field"><label>Passenger Name</label><value>${ticket.passenger}</value></div>
+      <div class="field"><label>Phone Number</label><value>${ticket.phone || 'N/A'}</value></div>
+      <div class="field"><label>Bus Name</label><value>${ticket.busName}</value></div>
+      <div class="field"><label>Bus Number</label><value>${ticket.busNumber || 'KL-15-XXXX'}</value></div>
+      <div class="field"><label>Travel Date</label><value>${ticket.date}</value></div>
+      <div class="field"><label>Departure Time</label><value>${ticket.time}</value></div>
+      <div class="field"><label>Seats</label><value>${ticket.seats}</value></div>
+      <div class="field"><label>Amount Paid</label><value>₹${ticket.fare}</value></div>
+    </div>
+    <div class="qr-section">
+      <img src="${qrCodeUrl}" alt="QR Code" />
+      <div class="pnr">PNR: ${ticket.pnr}</div>
+    </div>
+    <div class="eco">🌱 Eco-Impact: +${ticket.co2Saved} kg CO₂ Saved!</div>
+  </div>
+  <div class="footer">
+    This is a digitally generated Passenger Status Certificate from KSRTC AI Connect.<br/>
+    Valid as official travel document when accompanied by a Government ID. Issued: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+  </div>
+</div>
+<script>setTimeout(()=>window.print(),500)<\/script>
+</body></html>`);
+                printWin.document.close();
               }}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: "2px" }}>
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
