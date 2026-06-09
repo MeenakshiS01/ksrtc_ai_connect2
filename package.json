@@ -20,7 +20,10 @@
     "mongodb": "^6.3.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
-    "recharts": "^3.8.1"
+    "recharts": "^3.8.1",
+    "razorpay": "^2.9.2",
+    "pdfkit": "^0.14.0",
+    "qrcode": "^1.5.3"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

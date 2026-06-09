@@ -194,41 +194,47 @@ function AppContent() {
 
   return (
     <div className={`phone-container ${theme}`}>
-      {/* Top Header Section */}
+      {/* Top Header Section — Mobile-responsive */}
       <header style={{
         display: "flex",
+        flexWrap: "wrap",
         justifyContent: "space-between",
         alignItems: "center",
-        padding: "10px 16px",
+        padding: "8px 12px",
+        gap: "6px",
         zIndex: 20,
-        minHeight: "56px",
+        minHeight: "48px",
         borderBottom: theme === 'dark' ? '0.5px solid var(--carbon-600)' : '0.5px solid var(--white-300)',
         backgroundColor: theme === 'dark' ? 'rgba(13,13,13,0.85)' : 'rgba(255,255,255,0.90)',
         backdropFilter: 'blur(20px)',
-        WebkitBackdropFilter: 'blur(20px)'
+        WebkitBackdropFilter: 'blur(20px)',
+        paddingTop: "max(8px, env(safe-area-inset-top))"
       }}>
-        {/* KSRTC Logo and Title */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }} onClick={() => { setActiveTab("home"); window.location.hash = ""; }}>
-          <svg width="24" height="24" viewBox="0 0 100 100">
+        {/* Left: KSRTC Logo and Title */}
+        <div style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0 }} onClick={() => { setActiveTab("home"); window.location.hash = ""; }}>
+          <svg width="22" height="22" viewBox="0 0 100 100">
             <circle cx="50" cy="50" r="44" fill={theme === "dark" ? "none" : "#C62828"} stroke={theme === "dark" ? "#FFFFFF" : "#C62828"} strokeWidth="8" />
             <path d="M68,52 C71,48 75,50 79,53 C81,54 82,59 81,63 C79,68 75,70 71,67 C69,65 68,59 68,52 Z M45,60 C41,64 34,64 30,56 C28,52 26,40 34,32 C42,24 54,28 58,36 C60,40 62,48 58,54 C54,60 50,58 45,60 Z M26,44 C22,44 18,48 18,52 C18,58 22,60 23,58 C25,56 26,45 26,44 Z" fill={theme === "dark" ? "#FFFFFF" : "#FFFFFF"} />
           </svg>
           <div>
-            <h1 style={{ fontSize: "14px", fontWeight: "900", letterSpacing: "0.05em", color: "var(--ksrtc-red)", display: "flex", alignItems: "center", gap: 4 }}>
+            <h1 style={{ fontSize: "13px", fontWeight: "900", letterSpacing: "0.05em", color: "var(--ksrtc-red)", display: "flex", alignItems: "center", gap: 4, margin: 0, lineHeight: 1.2 }}>
               KSRTC
             </h1>
-            <span style={{ fontSize: "7.5px", color: "var(--text-muted)", display: "block" }}>CONNECT super-app</span>
+            <span style={{ fontSize: "7px", color: "var(--text-muted)", display: "block", lineHeight: 1 }}>CONNECT super-app</span>
           </div>
         </div>
 
-        {/* Real-time IST clock */}
-        <div className="font-mono" style={{ fontSize: "13px", color: "var(--text-primary)" }}>
-          {activeBus && activeBus.origin ? activeBus.origin.substring(0, 10).toUpperCase() : "KOCHI"} · {currentTime}
+        {/* Center: Real-time IST clock — hidden on very small screens */}
+        <div className="font-mono" style={{ fontSize: "11px", color: "var(--text-secondary)", flex: "0 1 auto", textAlign: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+          <span className="header-clock-location" style={{ display: "inline" }}>
+            {activeBus && activeBus.origin ? activeBus.origin.substring(0, 8).toUpperCase() : "KOCHI"} ·{" "}
+          </span>
+          {currentTime}
         </div>
 
-        {/* Language 5-pill selector & Notifications */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{ display: "flex", backgroundColor: "rgba(255,255,255,0.05)", padding: "2px", borderRadius: "20px", border: "1px solid var(--border)" }}>
+        {/* Right: Language selector, theme toggle, notifications */}
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+          <div style={{ display: "flex", backgroundColor: "rgba(255,255,255,0.05)", padding: "2px", borderRadius: "16px", border: "1px solid var(--border)" }}>
             {["ML", "EN", "TA", "HI", "BN"].map((l) => (
               <button
                 key={l}
@@ -236,12 +242,13 @@ function AppContent() {
                 style={{
                   border: "none",
                   background: lang === l ? "var(--ksrtc-red)" : "none",
-                  fontSize: "8.5px",
+                  fontSize: "7.5px",
                   fontWeight: "900",
-                  padding: "4px 6px",
-                  borderRadius: "15px",
+                  padding: "3px 5px",
+                  borderRadius: "12px",
                   cursor: "pointer",
-                  color: lang === l ? "#FFFFFF" : "var(--text-secondary)"
+                  color: lang === l ? "#FFFFFF" : "var(--text-secondary)",
+                  lineHeight: 1
                 }}
               >
                 {l}
@@ -253,20 +260,20 @@ function AppContent() {
             onClick={toggleTheme}
             type="button"
             aria-label="Toggle light or dark mode"
-            style={{ background: "none", border: "none", color: "var(--text-secondary)", cursor: "pointer", padding: "6px", borderRadius: "12px" }}
+            style={{ background: "none", border: "none", color: "var(--text-secondary)", cursor: "pointer", padding: "4px", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center" }}
           >
-            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
           </button>
 
           <button
             onClick={() => {
               setShowNotificationDrawer(!showNotificationDrawer);
             }}
-            style={{ background: "none", border: "none", color: "var(--text-secondary)", cursor: "pointer", position: "relative" }}
+            style={{ background: "none", border: "none", color: "var(--text-secondary)", cursor: "pointer", position: "relative", padding: "4px", display: "flex", alignItems: "center", justifyContent: "center" }}
           >
-            <Bell size={18} color={notifications.filter(n => !readNotifications.includes(n.id)).length > 0 ? "var(--ksrtc-red)" : "var(--text-secondary)"} />
+            <Bell size={16} color={notifications.filter(n => !readNotifications.includes(n.id)).length > 0 ? "var(--ksrtc-red)" : "var(--text-secondary)"} />
             {notifications.filter(n => !readNotifications.includes(n.id)).length > 0 && (
-              <span style={{ position: "absolute", top: -4, right: -4, minWidth: 14, height: 14, backgroundColor: "var(--ksrtc-red)", borderRadius: "7px", fontSize: "8px", fontWeight: "bold", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 3px" }}>
+              <span style={{ position: "absolute", top: -2, right: -2, minWidth: 13, height: 13, backgroundColor: "var(--ksrtc-red)", borderRadius: "7px", fontSize: "7px", fontWeight: "bold", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 2px" }}>
                 {notifications.filter(n => !readNotifications.includes(n.id)).length}
               </span>
             )}
@@ -309,28 +316,28 @@ function AppContent() {
                       <span className="font-mono" style={{ color: "var(--muted)" }}>{ticket.date}</span>
                     </div>
 
-                    <div style={{ display: "flex", gap: "14px", flexWrap: "wrap" }}>
-                      <div style={{ flex: 1, minWidth: "220px", display: "flex", flexDirection: "column", gap: 3, fontSize: "12px", color: "var(--ivory)" }}>
+                    <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
+                      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3, fontSize: "12px", color: "var(--text-secondary)" }}>
                         <div><strong>Route:</strong> {ticket.origin} → {ticket.destination}</div>
                         <div><strong>Class:</strong> {ticket.busName}</div>
                         <div><strong>Passenger:</strong> {ticket.passenger} ({ticket.age})</div>
                         {ticket.phone && <div><strong>Passenger No.:</strong> {ticket.phone}</div>}
                         <div><strong>Seat(s):</strong> {ticket.seats}</div>
-                        <div style={{ color: "var(--kasavu-light)", fontWeight: "bold" }}>Amount Paid: ₹{ticket.fare}</div>
+                        <div style={{ color: "var(--kasavu-gold)", fontWeight: "bold" }}>Amount Paid: ₹{ticket.fare}</div>
                       </div>
-                      <div style={{ minWidth: "110px", display: "flex", justifyContent: "center", alignItems: "center" }}>
-                        <img src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(`PNR:${ticket.pnr}\nPassenger:${ticket.passenger}\nRoute:${ticket.origin}→${ticket.destination}\nDate:${ticket.date} ${ticket.time}\nFare:₹${ticket.fare}`)}`} alt={`Ticket QR ${ticket.pnr}`} style={{ width: "100px", height: "100px", objectFit: "cover", borderRadius: "10px", border: "1px solid var(--border)" }} />
+                      <div style={{ minWidth: "80px", display: "flex", justifyContent: "center", alignItems: "center", flexShrink: 0 }}>
+                        <img src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(`PNR:${ticket.pnr}\nPassenger:${ticket.passenger}\nRoute:${ticket.origin}→${ticket.destination}\nDate:${ticket.date} ${ticket.time}\nFare:₹${ticket.fare}`)}`} alt={`Ticket QR ${ticket.pnr}`} style={{ width: "80px", height: "80px", objectFit: "cover", borderRadius: "10px", border: "1px solid var(--border)" }} />
                       </div>
                     </div>
 
-                    <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
-                      <button className="btn-gold" style={{ flex: 1, padding: "5px", fontSize: "11px" }} onClick={() => {
+                    <div style={{ display: "flex", gap: "6px", marginTop: "10px", flexWrap: "wrap" }}>
+                      <button className="btn-gold" style={{ flex: "1 1 calc(50% - 6px)", minWidth: "100px", padding: "5px", fontSize: "10px", height: "36px" }} onClick={() => {
                         setActiveBus(ticket);
                         setActiveTab("track");
                       }}>
                         {t("track_live_bus")}
                       </button>
-                      <button className="btn-primary" style={{ flex: 1, padding: "5px", fontSize: "11px" }} onClick={() => {
+                      <button className="btn-primary" style={{ flex: "1 1 calc(50% - 6px)", minWidth: "100px", padding: "5px", fontSize: "10px", height: "36px" }} onClick={() => {
                         const shareText = `🎟️ KSRTC Digital Ticket Pass\nPNR: ${ticket.pnr}\nPassenger: ${ticket.passenger}\nSeats: ${ticket.seats}\nRoute: ${ticket.origin} → ${ticket.destination}\nDate: ${ticket.date} ${ticket.time}\n🌱 Eco-Impact: +${ticket.co2Saved || (120 * 0.12).toFixed(1)}kg CO₂ Saved!`;
                         if (navigator.share) {
                           navigator.share({
@@ -350,18 +357,21 @@ function AppContent() {
                       }}>
                         Share Ticket
                       </button>
-                      <button className="btn-primary" style={{ flex: 1, padding: "5px", fontSize: "11px", backgroundColor: "var(--ksrtc-red)", color: "white", border: "none" }} onClick={() => {
+                      <button className="btn-primary" style={{ flex: "1 1 100%", padding: "5px", fontSize: "10px", height: "36px", backgroundColor: "var(--ksrtc-red)", color: "white", border: "none" }} onClick={() => {
                         const qs = new URLSearchParams({
                           pnr: ticket.pnr,
                           passengerName: ticket.passenger,
+                          phoneNumber: ticket.phone || "N/A",
                           origin: ticket.origin,
                           destination: ticket.destination,
                           travelDate: ticket.date,
-                          fare: ticket.fare
+                          fare: ticket.fare,
+                          busName: ticket.busName,
+                          busNumber: ticket.busNumber || `KL-15-SW-${Math.floor(1000 + Math.random() * 9000)}`
                         }).toString();
                         window.open(`/api/download-ticket?${qs}`, "_blank");
                       }}>
-                        Download PDF
+                        Download Status Certificate
                       </button>
                     </div>
                   </div>

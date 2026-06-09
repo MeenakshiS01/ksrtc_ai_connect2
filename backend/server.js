@@ -38,7 +38,7 @@ app.get("/api/ping", (req, res) => {
 
 app.get("/api/health", async (req, res) => {
   const dbStatus = await getDbStatus();
-  
+
   let mlServiceStatus = "not_configured";
   const mlServiceUrl = process.env.ML_SERVICE_URL;
   if (mlServiceUrl) {
@@ -153,20 +153,25 @@ app.get("/api/track/:pnr", async (req, res) => {
       return res.status(404).json({ error: "Booking not found" });
     }
 
+    // Include the prototype KL-15 bus number assignment
+    if (!booking.busNumber) {
+      booking.busNumber = `KL-15-${Math.floor(1000 + Math.random() * 9000)}`;
+    }
+
     const routeWaypoints = Array.isArray(booking.waypoints) && booking.waypoints.length > 0
       ? booking.waypoints
       : [
-          {
-            name: booking.origin,
-            lat: booking.originLat,
-            lng: booking.originLng
-          },
-          {
-            name: booking.destination,
-            lat: booking.destinationLat,
-            lng: booking.destinationLng
-          }
-        ];
+        {
+          name: booking.origin,
+          lat: booking.originLat,
+          lng: booking.originLng
+        },
+        {
+          name: booking.destination,
+          lat: booking.destinationLat,
+          lng: booking.destinationLng
+        }
+      ];
 
     res.json({ booking, routeWaypoints, status: "on route" });
   } catch (error) {

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useMapsLibrary } from "@vis.gl/react-google-maps";
 import { DEPOT_LIST } from "../data/depots";
 
-export function useDirectionsRoute(originDepot, destinationDepot) {
+export function useDirectionsRoute(originDepot, destinationDepot, intermediateWaypoints = []) {
   const [routeData, setRouteData] = useState({
     routePolyline: null,
     distanceKm: 0,
@@ -50,11 +50,18 @@ export function useDirectionsRoute(originDepot, destinationDepot) {
         return;
       }
 
+      // Convert intermediateWaypoints to Google Maps API format
+      const directionsWaypoints = intermediateWaypoints.map(wp => ({
+        location: { lat: wp.lat, lng: wp.lng },
+        stopover: true
+      }));
+
       const directionsService = new window.google.maps.DirectionsService();
       directionsService.route(
         {
           origin: { lat: originDepot.lat, lng: originDepot.lng },
           destination: { lat: destinationDepot.lat, lng: destinationDepot.lng },
+          waypoints: directionsWaypoints,
           travelMode: window.google.maps.TravelMode.DRIVING
         },
         (result, status) => {
@@ -67,17 +74,26 @@ export function useDirectionsRoute(originDepot, destinationDepot) {
               lng: p.lng()
             }));
 
+            // Calculate total distance and duration across all legs
+            let totalDistance = 0;
+            let totalDuration = 0;
+            result.routes[0].legs.forEach(leg => {
+              totalDistance += leg.distance.value;
+              totalDuration += leg.duration.value;
+            });
+
             // Map some actual depot waypoints along the route
             const routeWaypoints = [
               originDepot,
-              ...findDepotsAlongPath(routePoints, originDepot, destinationDepot),
+              ...intermediateWaypoints,
+              ...findDepotsAlongPath(routePoints, originDepot, destinationDepot).filter(d => !intermediateWaypoints.find(w => w.id === d.id)),
               destinationDepot
             ];
 
             const compiledData = {
               routePolyline: routePoints,
-              distanceKm: parseFloat((leg.distance.value / 1000).toFixed(1)),
-              durationMin: Math.round(leg.duration.value / 60),
+              distanceKm: parseFloat((totalDistance / 1000).toFixed(1)),
+              durationMin: Math.round(totalDuration / 60),
               waypoints: routeWaypoints,
               bounds: result.routes[0].bounds,
               loading: false,

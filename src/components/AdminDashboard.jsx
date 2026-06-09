@@ -460,6 +460,8 @@ export default function AdminDashboard() {
               height="280px"
               center={{ lat: 10.2, lng: 76.4 }}
               zoom={8}
+              buses={simulatedBuses}
+              depots={DEPOT_LIST}
             />
           </div>
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useTranslation } from "../i18n";
-import { APIProvider, Map, AdvancedMarker, InfoWindow } from "@vis.gl/react-google-maps";
+import { APIProvider, Map, AdvancedMarker, InfoWindow, useMap } from "@vis.gl/react-google-maps";
 import { AlertCircle } from "lucide-react";
 
 export const MAP_STYLES = [
@@ -47,8 +47,26 @@ export function getSvgCoords(lat, lng, width = 360, height = 300) {
   return { x, y };
 }
 
+const MAJOR_DEPOT_IDS = new Set([
+  "tvm_central", "kollam", "pathanamthitta", "alappuzha", "kottayam",
+  "munnar", "ernakulam", "thrissur", "palakkad", "malappuram",
+  "kozhikode", "kalpetta", "kannur", "kasaragod", "bengaluru"
+]);
+
 // Fallback interactive SVG map representing Kerala transit infrastructure
-export function SVGFallbackMap({ height = "220px", routePoints = [], depots = [], activeBus = null, onClickDepot, isDark = false, routeColor = "#C62828" }) {
+export function SVGFallbackMap({
+  height = "220px",
+  routePoints = [],
+  depots = [],
+  activeBus = null,
+  onClickDepot,
+  isDark = false,
+  routeColor = "#C62828",
+  originId = null,
+  destinationId = null,
+  highlightedDepotIds = [],
+  buses = []
+}) {
   const width = 360;
   const hPx = parseInt(height);
   const [toastVisible, setToastVisible] = useState(true);
@@ -180,12 +198,21 @@ export function SVGFallbackMap({ height = "220px", routePoints = [], depots = []
   const projectedRoute = routePoints.map(p => getSvgCoords(p.lat, p.lng, width, hPx));
   const projectedDepots = depots.map(d => ({ ...d, ...getSvgCoords(d.lat, d.lng, width, hPx) }));
 
-  let projectedBus = null;
-  if (activeBus && activeBus.position) {
-    projectedBus = {
-      ...activeBus,
-      ...getSvgCoords(activeBus.position.lat, activeBus.position.lng, width, hPx)
-    };
+  // Handle multiple active buses
+  let projectedBuses = [];
+  if (buses && buses.length > 0) {
+    projectedBuses = buses.map(bus => ({
+      ...bus,
+      ...getSvgCoords(bus.lat, bus.lng, width, hPx)
+    }));
+  } else if (activeBus && activeBus.position) {
+    projectedBuses = [{
+      id: activeBus.id || activeBus.pnr || "active-bus",
+      x: getSvgCoords(activeBus.position.lat, activeBus.position.lng, width, hPx).x,
+      y: getSvgCoords(activeBus.position.lat, activeBus.position.lng, width, hPx).y,
+      colorHex: activeBus.colorHex || "#C62828",
+      busNo: activeBus.busNumber
+    }];
   }
 
   // Generate paths
@@ -341,36 +368,70 @@ export function SVGFallbackMap({ height = "220px", routePoints = [], depots = []
         })}
 
         {/* Depots */}
-        {projectedDepots.map((d, idx) => (
-          <g key={`depot-${d.id || idx}`} onClick={() => onClickDepot && onClickDepot(d)} style={{ cursor: "pointer" }}>
-            <circle cx={d.x} cy={d.y} r="4" fill="var(--ksrtc-red)" stroke={keralaColor} strokeWidth="1" />
-            <circle cx={d.x} cy={d.y} r="1.5" fill={isDark ? "#1C1C1E" : "#ffffff"} />
-            {/* Depot label: English with localized bracket when language != EN */}
-            <text
-              x={d.x + 6}
-              y={d.y + 3}
-              fill={isDark ? "#1C1C1E" : "#ffffff"}
-              stroke={isDark ? "#1C1C1E" : "#ffffff"}
-              strokeWidth="3.5"
-              strokeLinejoin="round"
-              fontSize="6"
-              fontFamily="var(--font-mono)"
-              fontWeight="700"
-            >
-              {d.name}
-            </text>
-            <text
-              x={d.x + 6}
-              y={d.y + 3}
-              fill={labelColor}
-              fontSize="6"
-              fontFamily="var(--font-mono)"
-              fontWeight="600"
-            >
-              {d.name}{lang !== "EN" && ` (${lang === "ML" ? (d.nameMl || d.name) : lang === "HI" ? (d.nameHi || d.name) : lang === "TA" ? (d.nameTa || d.name) : lang === "BN" ? (d.nameBn || d.name) : d.name})`}
-            </text>
-          </g>
-        ))}
+        {projectedDepots.map((d, idx) => {
+          const isOrigin = d.id === originId;
+          const isDest = d.id === destinationId;
+          const isSelected = isOrigin || isDest;
+          const isHighlighted = highlightedDepotIds && highlightedDepotIds.includes(d.id);
+          
+          let ringColor = "none";
+          let circleFill = "var(--ksrtc-red)";
+          if (isOrigin) {
+            ringColor = "#30D158";
+            circleFill = "#30D158";
+          } else if (isDest) {
+            ringColor = "#FFD600";
+            circleFill = "#FFD600";
+          } else if (isHighlighted) {
+            ringColor = "var(--info)";
+            circleFill = "var(--info)";
+          }
+          
+          // Determine if we should show label to prevent text overlaps
+          const showLabel = 
+            depots.length <= 15 || 
+            isSelected || 
+            isHighlighted || 
+            (MAJOR_DEPOT_IDS.has(d.id) && depots.length <= 50);
+
+          return (
+            <g key={`depot-${d.id || idx}`} onClick={() => onClickDepot && onClickDepot(d)} style={{ cursor: "pointer" }}>
+              {(isSelected || isHighlighted) && (
+                <circle cx={d.x} cy={d.y} r="8" fill="none" stroke={ringColor} strokeWidth="1.5" className="pulse-selected-ring" />
+              )}
+              <circle cx={d.x} cy={d.y} r="4" fill={circleFill} stroke={keralaColor} strokeWidth="1" />
+              <circle cx={d.x} cy={d.y} r="1.5" fill={isDark ? "#1C1C1E" : "#ffffff"} />
+              
+              {showLabel && (
+                <>
+                  <text
+                    x={d.x + 6}
+                    y={d.y + 3}
+                    fill={isDark ? "#1C1C1E" : "#ffffff"}
+                    stroke={isDark ? "#1C1C1E" : "#ffffff"}
+                    strokeWidth="3.5"
+                    strokeLinejoin="round"
+                    fontSize="6.5"
+                    fontFamily="var(--font-mono)"
+                    fontWeight="700"
+                  >
+                    {d.name.split(" ")[0]}
+                  </text>
+                  <text
+                    x={d.x + 6}
+                    y={d.y + 3}
+                    fill={isHighlighted ? "var(--info)" : labelColor}
+                    fontSize="6.5"
+                    fontFamily="var(--font-mono)"
+                    fontWeight={isSelected || isHighlighted ? "700" : "600"}
+                  >
+                    {d.name.split(" ")[0]}{lang !== "EN" && ` (${lang === "ML" ? (d.nameMl || d.name).split(" ")[0] : lang === "HI" ? (d.nameHi || d.name).split(" ")[0] : lang === "TA" ? (d.nameTa || d.name).split(" ")[0] : lang === "BN" ? (d.nameBn || d.name).split(" ")[0] : d.name.split(" ")[0]})`}
+                  </text>
+                </>
+              )}
+            </g>
+          );
+        })}
 
         {/* Route Origin Circle */}
         {projectedRoute.length > 0 && (
@@ -388,12 +449,27 @@ export function SVGFallbackMap({ height = "220px", routePoints = [], depots = []
           </g>
         )}
 
-        {/* Animated Moving Bus Marker */}
-        {projectedBus && (
-          <g transform={`translate(${projectedBus.x}, ${projectedBus.y})`}>
-            <circle cx="0" cy="0" r="12" fill="#C62828" stroke="#FFFFFF" strokeWidth="2" />
+        {/* Animated Moving Bus Markers */}
+        {projectedBuses.map((bus) => (
+          <g key={bus.id} transform={`translate(${bus.x}, ${bus.y})`}>
+            <circle cx="0" cy="0" r="10" fill={bus.colorHex || "var(--ksrtc-red)"} stroke="#FFFFFF" strokeWidth="2" className="pulse-red-dot" />
+            {bus.busNo && (
+              <text
+                x="12"
+                y="3"
+                fill={labelColor}
+                fontSize="7.5"
+                fontWeight="bold"
+                fontFamily="var(--font-mono)"
+                stroke={isDark ? "#1C1C1E" : "#ffffff"}
+                strokeWidth="2.5"
+                paintOrder="stroke"
+              >
+                {bus.busNo.split("-").slice(-2).join("-")}
+              </text>
+            )}
           </g>
-        )}
+        ))}
 
         {/* Compass Rose */}
         <g transform={`translate(${width - 25}, 25)`} opacity="0.35">
@@ -416,6 +492,30 @@ export function SVGFallbackMap({ height = "220px", routePoints = [], depots = []
     </div>
   );
 }
+// Helper component to render polylines on Google Maps
+function GoogleMapsPolyline({ points, strokeColor = "#C62828", strokeOpacity = 0.8, strokeWeight = 4 }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!map || !points || points.length === 0) return;
+
+    const googlePolyline = new window.google.maps.Polyline({
+      path: points,
+      geodesic: true,
+      strokeColor,
+      strokeOpacity,
+      strokeWeight,
+    });
+
+    googlePolyline.setMap(map);
+
+    return () => {
+      googlePolyline.setMap(null);
+    };
+  }, [map, points, strokeColor, strokeOpacity, strokeWeight]);
+
+  return null;
+}
 
 const MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
 
@@ -430,7 +530,11 @@ export default function KSRTCMap({
   onClickDepot,
   onMapInstance,
   options = {},
-  routeColor = "#C62828"
+  routeColor = "#C62828",
+  originId = null,
+  destinationId = null,
+  highlightedDepotIds = [],
+  buses = []
 }) {
   const [mapError, setMapError] = useState(!MAPS_API_KEY);
   const [activeTheme, setActiveTheme] = useState("light");
@@ -469,6 +573,10 @@ export default function KSRTCMap({
         onClickDepot={onClickDepot}
         isDark={isDark}
         routeColor={routeColor}
+        originId={originId}
+        destinationId={destinationId}
+        highlightedDepotIds={highlightedDepotIds}
+        buses={buses}
       />
     );
   }
@@ -493,6 +601,38 @@ export default function KSRTCMap({
           }}
           {...options}
         >
+          {/* Render Route Polyline */}
+          {routePoints && routePoints.length > 1 && (
+            <GoogleMapsPolyline points={routePoints} strokeColor={routeColor} />
+          )}
+
+          {/* Render Depot Markers */}
+          {depots && depots.map((d, idx) => (
+            <AdvancedMarker
+              key={d.id || idx}
+              position={{ lat: d.lat, lng: d.lng }}
+              title={d.name}
+              onClick={() => onClickDepot && onClickDepot(d)}
+            />
+          ))}
+
+          {/* Render Active Bus Marker */}
+          {activeBus && activeBus.position && (
+            <AdvancedMarker
+              position={{ lat: activeBus.position.lat, lng: activeBus.position.lng }}
+              title={activeBus.fleet ? activeBus.fleet.name : "KSRTC Live Bus"}
+            />
+          )}
+
+          {/* Render Multiple simulated buses */}
+          {buses && buses.map((bus) => (
+            <AdvancedMarker
+              key={bus.id}
+              position={{ lat: bus.lat, lng: bus.lng }}
+              title={bus.busNo || "KSRTC Bus"}
+            />
+          ))}
+
           {children}
         </Map>
       </APIProvider>

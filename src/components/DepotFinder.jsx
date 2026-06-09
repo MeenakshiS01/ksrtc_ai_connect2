@@ -81,6 +81,7 @@ export default function DepotFinder() {
         center={userLocation || DEFAULT_CENTER}
         zoom={11}
         depots={DEPOT_LIST}
+        highlightedDepotIds={nearestDepots.map(d => d.id)}
       />
 
       {/* Ranked Depots list */}

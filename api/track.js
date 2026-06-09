@@ -33,20 +33,25 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: "Booking not found" });
     }
 
+    // Add the prototype bus number (KL-15-...) if missing
+    if (!booking.busNumber) {
+      booking.busNumber = `KL-15-${Math.floor(1000 + Math.random() * 9000)}`;
+    }
+
     const routeWaypoints = Array.isArray(booking.waypoints) && booking.waypoints.length > 0
       ? booking.waypoints
       : [
-          {
-            name: booking.origin,
-            lat: booking.originLat,
-            lng: booking.originLng
-          },
-          {
-            name: booking.destination,
-            lat: booking.destinationLat,
-            lng: booking.destinationLng
-          }
-        ];
+        {
+          name: booking.origin,
+          lat: booking.originLat,
+          lng: booking.originLng
+        },
+        {
+          name: booking.destination,
+          lat: booking.destinationLat,
+          lng: booking.destinationLng
+        }
+      ];
 
     return res.status(200).json({ booking, routeWaypoints, status: "on route" });
   } catch (error) {

@@ -130,6 +130,7 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
         arrTime,
         fare: Math.round(baseFare * 1.05),
         duration: durationMinutes,
+        busNumber: `KL-15-SW-${1000 + idx}`,
         co2Saved: parseFloat((routeDistance * 0.12).toFixed(1)),
         routeDistanceKm: parseFloat(routeDistance.toFixed(1)),
         routeDurationMin: routeDuration,
@@ -166,7 +167,23 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
       : null;
   }, [activeBus?.destinationId, activeBus?.destination, activeBus?.destinationMl, activeBus?.destinationLat, activeBus?.destinationLng]);
 
-  const { routePolyline: computedRoutePolyline, waypoints: computedRouteWaypoints } = useDirectionsRoute(originDepot, destinationDepot);
+  const intermediateWaypointsForRoute = useMemo(() => {
+    let sourceWaypoints = [];
+    if (routeFromBackend && routeFromBackend.routeWaypoints && routeFromBackend.routeWaypoints.length > 0) {
+      sourceWaypoints = routeFromBackend.routeWaypoints;
+    } else if (activeBus && activeBus.waypoints && activeBus.waypoints.length > 0) {
+      sourceWaypoints = activeBus.waypoints;
+    } else {
+      sourceWaypoints = defaultWaypoints;
+    }
+    
+    // Filter out origin and destination from intermediate list
+    return sourceWaypoints.filter(w => 
+      w.id !== originDepot?.id && w.id !== destinationDepot?.id
+    );
+  }, [routeFromBackend, activeBus?.waypoints, originDepot?.id, destinationDepot?.id]);
+
+  const { routePolyline: computedRoutePolyline, waypoints: computedRouteWaypoints } = useDirectionsRoute(originDepot, destinationDepot, intermediateWaypointsForRoute);
 
   const routeWaypoints = useMemo(() => {
     const priorDepot = originDepot ? findPriorStop(originDepot, destinationDepot) : null;
@@ -402,7 +419,7 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
                       {bus.fleet.swift ? "✨ SWIFT " : ""}{bus.fleet.name.toUpperCase()}
                     </span>
                     <span className="font-mono" style={{ fontSize: "10px", color: "var(--text-muted)" }}>
-                      KL-15-SW-{Math.floor(1000 + Math.random() * 9000)}
+                      {bus.busNumber}
                     </span>
                   </div>
 

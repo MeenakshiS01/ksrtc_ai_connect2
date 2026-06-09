@@ -225,7 +225,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
   const [passengerDisabled, setPassengerDisabled] = useState(false);
   const [showWaitlistModal, setShowWaitlistModal] = useState(false);
   const [waitlistedBus, setWaitlistedBus] = useState(null);
-  
+
   const [swapRotation, setSwapRotation] = useState(0);
   const [selectedBusType, setSelectedBusType] = useState("All");
   const [savedRoutes, setSavedRoutes] = useState([
@@ -254,12 +254,12 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
   const { routePolyline, distanceKm, durationMin, waypoints } = useDirectionsRoute(origin, destination);
 
   // Auto-complete suggestion lists
-  const originSuggestions = DEPOT_LIST.filter(d => 
+  const originSuggestions = DEPOT_LIST.filter(d =>
     d.name.toLowerCase().includes(originText.toLowerCase()) ||
     d.nameMl.includes(originText)
   ).slice(0, 5);
 
-  const destSuggestions = DEPOT_LIST.filter(d => 
+  const destSuggestions = DEPOT_LIST.filter(d =>
     d.name.toLowerCase().includes(destText.toLowerCase()) ||
     d.nameMl.includes(destText)
   ).slice(0, 5);
@@ -327,6 +327,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
         duration: durationMinutes,
         seatsAvailable,
         isSurge,
+        busNumber: `KL-15-SW-${1000 + idx}`,
         co2Saved: parseFloat((routeDistance * 0.12).toFixed(1)),
         routeDistanceKm: parseFloat(routeDistance.toFixed(1)),
         routeDurationMin: routeDuration,
@@ -355,14 +356,14 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
         const { origin: prefOrigin, destination: prefDest, autoSearch } = JSON.parse(prefill);
         const matchedOrigin = DEPOT_LIST.find(d => d.name === prefOrigin || d.nameMl === prefOrigin);
         const matchedDest = DEPOT_LIST.find(d => d.name === prefDest || d.nameMl === prefDest);
-        
+
         if (matchedOrigin && matchedDest) {
           setOrigin(matchedOrigin);
           setOriginText(matchedOrigin.name);
           setDestination(matchedDest);
           setDestText(matchedDest.name);
           localStorage.removeItem("ksrtc_nlp_prefill");
-          
+
           if (autoSearch) {
             setTimeout(() => {
               setSearchTrigger(prev => prev + 1);
@@ -377,7 +378,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
 
   useEffect(() => {
     if (searchTrigger > 0 && origin && destination) {
-      const mockEvent = { preventDefault: () => {} };
+      const mockEvent = { preventDefault: () => { } };
       handleSearch(mockEvent);
     }
   }, [searchTrigger]);
@@ -429,9 +430,9 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     setBookingStep("details");
   };
 
-  const handleBookSubmit = (e) => {
+  const handleBookSubmit = async (e) => {
     e.preventDefault();
-    if (!passengerName || !passengerAge || !passengerPhone) return;
+    if (!passengerName || !passengerAge || !passengerPhone || passengerPhone.length !== 10) return;
 
     // Respect seat reservations rules
     const ladiesSeats = [5, 6, 9, 10, 13, 14];
@@ -484,65 +485,154 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     const finalAmount = Math.round(discountedCost);
 
     const pnr = "KL" + Math.floor(10000000 + Math.random() * 90000000);
-    
-    // Construct ticket object
-    const ticketObj = {
-      pnr,
-      origin: origin.name,
-      originMl: origin.nameMl,
-      originLat: origin.lat,
-      originLng: origin.lng,
-      destination: destination.name,
-      destinationMl: destination.nameMl,
-      destinationLat: destination.lat,
-      destinationLng: destination.lng,
-      busName: selectedBus.fleet.name,
-      busId: selectedBus.id,
-      seats: selectedSeats.join(", "),
-      passengerCount,
-      passenger: passengerName,
-      age: passengerAge,
-      gender: passengerGender,
-      phone: passengerPhone,
-      fare: finalAmount,
-      date: searchDate,
-      time: selectedBus.depTime,
-      arrTime: selectedBus.arrTime,
-      routeDistanceKm: distanceKm || calculateDistanceKm(origin, destination),
-      routeDurationMin: durationMin || Math.round(((distanceKm || calculateDistanceKm(origin, destination)) / 55) * 60),
-      routePolyline: routePolyline || [],
-      waypoints: waypoints && waypoints.length > 0 ? waypoints : [origin, destination],
-      speed: (selectedBus.fleet.speedMin + selectedBus.fleet.speedMax) / 2,
-      co2Saved: parseFloat((selectedBus.co2Saved * selectedSeats.length).toFixed(1))
-    };
 
-    // Save ticket into bookings storage
-    const bookings = JSON.parse(localStorage.getItem("ksrtc_bookings") || "[]");
-    bookings.unshift(ticketObj);
-    localStorage.setItem("ksrtc_bookings", JSON.stringify(bookings));
+    try {
+      // 1. Create Razorpay order
+      const response = await fetch('/api/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: finalAmount, receiptId: pnr, phoneNumber: passengerPhone
+        })
+      });
+      const order = await response.json();
 
-    // Also add to Admin Manifest Log
-    const manifest = JSON.parse(localStorage.getItem("ksrtc_manifest") || "[]");
-    manifest.unshift({
-      pnr,
-      route: `${origin.name} → ${destination.name}`,
-      bus: selectedBus.fleet.name,
-      seats: selectedSeats.join(", "),
-      passenger: passengerName,
-      phone: passengerPhone,
-      fare: finalAmount,
-      timestamp: new Date().toLocaleString()
-    });
-    localStorage.setItem("ksrtc_manifest", JSON.stringify(manifest));
+      if (!order.id) {
+        alert("Failed to initialize payment gateway.");
+        return;
+      }
 
-    // Trigger haptic feedback vibration
-    if (navigator.vibrate) {
-      navigator.vibrate([100, 50, 100]);
+      // 2. Open Razorpay Checkout or mock payment for prototype
+      const options = {
+        key: 'rzp_test_mock_key', // Mock key for prototype
+        amount: order.amount,
+        currency: order.currency,
+        name: "KSRTC AI Connect",
+        description: `Booking PNR: ${pnr}`,
+        order_id: order.id,
+        handler: async function (paymentResponse) {
+          try {
+            // 3. Verify Payment Signature
+            const verifyRes = await fetch('/api/verify-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                orderId: paymentResponse.razorpay_order_id,
+                paymentId: paymentResponse.razorpay_payment_id,
+                signature: paymentResponse.razorpay_signature
+              })
+            });
+            const verifyData = await verifyRes.json();
+
+            if (!verifyRes.ok || !verifyData.success) {
+              alert("Payment verification failed. Please contact support.");
+              return;
+            }
+
+            // --- Payment Verified, Proceed to Ticket Generation ---
+            // Construct ticket object
+            const ticketObj = {
+              pnr,
+              origin: origin.name,
+              originMl: origin.nameMl,
+              originLat: origin.lat,
+              originLng: origin.lng,
+              destination: destination.name,
+              destinationMl: destination.nameMl,
+              destinationLat: destination.lat,
+              destinationLng: destination.lng,
+              busName: selectedBus.fleet.name,
+              busId: selectedBus.id,
+              busNumber: selectedBus.busNumber || `KL-15-SW-${Math.floor(1000 + Math.random() * 9000)}`,
+              seats: selectedSeats.join(", "),
+              passengerCount,
+              passenger: passengerName,
+              age: passengerAge,
+              gender: passengerGender,
+              phone: passengerPhone,
+              fare: finalAmount,
+              date: searchDate,
+              time: selectedBus.depTime,
+              arrTime: selectedBus.arrTime,
+              routeDistanceKm: distanceKm || calculateDistanceKm(origin, destination),
+              routeDurationMin: durationMin || Math.round(((distanceKm || calculateDistanceKm(origin, destination)) / 55) * 60),
+              routePolyline: routePolyline || [],
+              waypoints: waypoints && waypoints.length > 0 ? waypoints : [origin, destination],
+              speed: (selectedBus.fleet.speedMin + selectedBus.fleet.speedMax) / 2,
+              co2Saved: parseFloat((selectedBus.co2Saved * selectedSeats.length).toFixed(1)),
+              paymentId: paymentResponse.razorpay_payment_id
+            };
+
+            // Save ticket into bookings storage
+            const bookings = JSON.parse(localStorage.getItem("ksrtc_bookings") || "[]");
+            bookings.unshift(ticketObj);
+            localStorage.setItem("ksrtc_bookings", JSON.stringify(bookings));
+
+            // Also add to Admin Manifest Log
+            const manifest = JSON.parse(localStorage.getItem("ksrtc_manifest") || "[]");
+            manifest.unshift({
+              pnr,
+              route: `${origin.name} → ${destination.name}`,
+              bus: selectedBus.fleet.name,
+              seats: selectedSeats.join(", "),
+              passenger: passengerName,
+              phone: passengerPhone,
+              fare: finalAmount,
+              timestamp: new Date().toLocaleString()
+            });
+            localStorage.setItem("ksrtc_manifest", JSON.stringify(manifest));
+
+            // Trigger haptic feedback vibration
+            if (navigator.vibrate) {
+              navigator.vibrate([100, 50, 100]);
+            }
+
+            setGeneratedTicket(ticketObj);
+            if (onBookTicket) onBookTicket(ticketObj);
+            setBookingStep("ticket");
+          } catch (e) {
+            console.error("Payment Verification Error", e);
+            alert("Error verifying payment.");
+          }
+        },
+        prefill: {
+          name: passengerName,
+          contact: passengerPhone
+        },
+        theme: {
+          color: "#C62828"
+        }
+      };
+
+      if (order.is_mock) {
+        console.log("Mock order detected. Bypassing Razorpay popup and simulating successful payment...");
+        setTimeout(() => {
+          options.handler({
+            razorpay_order_id: order.id,
+            razorpay_payment_id: `pay_mock_${Math.random().toString(36).substring(2, 11)}`,
+            razorpay_signature: "mock_signature"
+          });
+        }, 1500);
+      } else if (window.Razorpay) {
+        const rzp = new window.Razorpay(options);
+        rzp.on('payment.failed', function (response) {
+          alert("Payment failed: " + response.error.description);
+        });
+        rzp.open();
+      } else {
+        console.warn("Razorpay library not loaded. Bypassing and simulating mock payment...");
+        setTimeout(() => {
+          options.handler({
+            razorpay_order_id: order.id,
+            razorpay_payment_id: `pay_mock_${Math.random().toString(36).substring(2, 11)}`,
+            razorpay_signature: "mock_signature"
+          });
+        }, 1500);
+      }
+    } catch (error) {
+      console.error("Order creation failed", error);
+      alert("Failed to initiate payment.");
     }
-
-    setGeneratedTicket(ticketObj);
-    onBookTicket && onBookTicket(ticketObj);
-    setBookingStep("ticket");
   };
 
   const handleJoinWaitlistClick = (bus) => {
@@ -648,7 +738,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
             {/* Main search panel */}
             <div className="ksrtc-card card-level-3" style={{ position: "relative", zIndex: 5 }}>
               <h2 className="section-title" style={{ marginBottom: "16px" }}>{t("book_ticket")}</h2>
-              
+
               <form onSubmit={handleSearch} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                 {/* FROM input */}
                 <div style={{ position: "relative" }}>
@@ -830,10 +920,10 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "10px", gap: "8px", flexWrap: "wrap" }}>
                       <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-primary)" }}>{t("nearby")}</div>
                       <div style={{ fontSize: "10px", color: "var(--text-secondary)" }}>
-                        {locationStatus === "detecting" 
-                          ? t("locating") 
-                          : locationStatus === "fallback" 
-                            ? `${t("default_location")} (${lang === "ML" ? "കൊച്ചി" : "Kochi"})` 
+                        {locationStatus === "detecting"
+                          ? t("locating")
+                          : locationStatus === "fallback"
+                            ? `${t("default_location")} (${lang === "ML" ? "കൊച്ചി" : "Kochi"})`
                             : `${t("found")} (${lang === "ML" ? "ജിപിഎസ്" : "GPS"})`}
                       </div>
                     </div>
@@ -880,6 +970,41 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
               </form>
             </div>
           </div>
+
+          {!searched && (
+            <div className="ksrtc-card card-level-1" style={{ padding: "12px", marginTop: "16px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)" }}>📍 {t("interactive_station_map") || "Interactive Station Map"}</span>
+                <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>{t("tap_depots_route") || "Tap depots to select route"}</span>
+              </div>
+              <KSRTCMap
+                height="220px"
+                depots={DEPOT_LIST}
+                originId={origin?.id}
+                destinationId={destination?.id}
+                onClickDepot={(depot) => {
+                  if (origin?.id === depot.id) {
+                    setOrigin(null);
+                    setOriginText("");
+                  } else if (destination?.id === depot.id) {
+                    setDestination(null);
+                    setDestText("");
+                  } else if (!origin) {
+                    setOrigin(depot);
+                    setOriginText(depot.name);
+                  } else if (!destination) {
+                    setDestination(depot);
+                    setDestText(depot.name);
+                  } else {
+                    setOrigin(depot);
+                    setOriginText(depot.name);
+                    setDestination(null);
+                    setDestText("");
+                  }
+                }}
+              />
+            </div>
+          )}
 
           {/* Saved Routes (below search card) */}
           <div style={{ marginTop: "16px" }}>
@@ -1061,7 +1186,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                         {bus.fleet.swift ? "✨ SWIFT " : ""}{bus.fleet.name.toUpperCase()}
                       </span>
                       <span className="font-mono" style={{ fontSize: "10px", color: "var(--text-muted)" }}>
-                        KL-15-SW-{Math.floor(1000 + Math.random() * 9000)}
+                        {bus.busNumber}
                       </span>
                     </div>
 
@@ -1098,7 +1223,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                       <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                         <span style={{ display: "inline-block", width: "6px", height: "6px", backgroundColor: bus.seatsAvailable === 0 ? "var(--ksrtc-red)" : "#30D158", borderRadius: "50%" }} />
                         <span style={{ fontSize: "12px", color: bus.seatsAvailable === 0 ? "var(--ksrtc-red)" : "#30D158" }}>{bus.seatsAvailable === 0 ? "Full" : `${bus.seatsAvailable} seats`}</span>
-                        
+
                         <span style={{
                           fontSize: "10px",
                           padding: "1px 6px",
@@ -1430,7 +1555,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
       {bookingStep === "details" && selectedBus && (
         <div className="ksrtc-card">
           <h3 style={{ fontSize: "14px", marginBottom: "12px", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "6px" }}>Passenger Manifest Details</h3>
-          
+
           {selectedBus.isSurge && (
             <div style={{ backgroundColor: "rgba(198,40,40,0.06)", padding: "4px 8px", borderRadius: "4px", border: "0.5px solid rgba(198,40,40,0.15)", marginBottom: "12px" }}>
               <marquee scrollamount="3" style={{ fontSize: "10px", color: "var(--ksrtc-red)", fontWeight: "bold", display: "block" }}>
@@ -1453,13 +1578,14 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
             </div>
 
             <div>
-              <label style={{ fontSize: "11px", color: "var(--text-muted)" }}>Passenger No.</label>
+              <label style={{ fontSize: "11px", color: "var(--text-muted)" }}>Phone Number</label>
               <input
                 type="tel"
                 required
+                maxLength={10}
                 value={passengerPhone}
-                onChange={(e) => setPassengerPhone(e.target.value)}
-                placeholder="Enter 10-digit passenger number"
+                onChange={(e) => setPassengerPhone(e.target.value.replace(/\D/g, ''))}
+                placeholder="Enter 10-digit phone number"
                 pattern="[0-9]{10}"
                 style={{ width: "100%", backgroundColor: "var(--surface-2)", color: "var(--text-primary)" }}
               />
@@ -1656,6 +1782,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                 <div>PASSENGERS: {generatedTicket.passengerCount}</div>
                 <div>PASS: {generatedTicket.passenger} ({generatedTicket.age})</div>
                 {generatedTicket.phone && <div>PASSENGER NO.: {generatedTicket.phone}</div>}
+                {generatedTicket.busNumber && <div>BUS REG NO: {generatedTicket.busNumber}</div>}
                 <div>SEAT: {generatedTicket.seats}</div>
                 <div>DATE: {generatedTicket.date}</div>
                 <div>TIME: {generatedTicket.time}</div>
@@ -1681,8 +1808,8 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
             </div>
 
             {/* Buttons */}
-            <div style={{ display: "flex", gap: "8px" }}>
-              <button className="btn-secondary" style={{ flex: 1, height: "40px", fontSize: "12px" }} onClick={() => {
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <button className="btn-secondary" style={{ flex: "1 1 100%", height: "40px", fontSize: "12px" }} onClick={() => {
                 setLiveTrackingBus({
                   id: generatedTicket.busId,
                   pnr: generatedTicket.pnr,
@@ -1697,7 +1824,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
               }}>
                 {t("track_live_bus")}
               </button>
-              <button className="btn-ghost-chip" style={{ flex: 1, height: "40px", borderRadius: "var(--radius-md)", fontSize: "12px" }} onClick={() => {
+              <button className="btn-ghost-chip" style={{ flex: "1 1 calc(50% - 4px)", height: "40px", borderRadius: "var(--radius-md)", fontSize: "12px" }} onClick={() => {
                 const shareText = `🎟️ KSRTC Digital Ticket Pass\nPNR: ${generatedTicket.pnr}\nPassenger: ${generatedTicket.passenger}\nSeats: ${generatedTicket.seats}\nRoute: ${generatedTicket.origin} → ${generatedTicket.destination}\nDate: ${generatedTicket.date} ${generatedTicket.time}\n🌱 Eco-Impact: +${generatedTicket.co2Saved}kg CO₂ Saved!`;
                 if (navigator.share) {
                   navigator.share({
@@ -1716,6 +1843,27 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                 }
               }}>
                 Share Pass
+              </button>
+              <button className="btn-primary" style={{ flex: "1 1 calc(50% - 4px)", height: "40px", fontSize: "12px", display: "flex", alignItems: "center", justifyContent: "center", gap: "4px" }} onClick={() => {
+                const qs = new URLSearchParams({
+                  pnr: generatedTicket.pnr,
+                  passengerName: generatedTicket.passenger,
+                  phoneNumber: generatedTicket.phone || "N/A",
+                  origin: generatedTicket.origin,
+                  destination: generatedTicket.destination,
+                  travelDate: generatedTicket.date,
+                  fare: generatedTicket.fare,
+                  busName: generatedTicket.busName,
+                  busNumber: generatedTicket.busNumber || `KL-15-SW-${Math.floor(1000 + Math.random() * 9000)}`
+                }).toString();
+                window.open(`/api/download-ticket?${qs}`, "_blank");
+              }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: "2px" }}>
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                Download PDF
               </button>
             </div>
 
