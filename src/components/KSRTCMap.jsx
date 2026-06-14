@@ -563,6 +563,23 @@ export default function KSRTCMap({
   const isDark = activeTheme === "dark";
   const currentStyles = isDark ? MAP_STYLES : LIGHT_MAP_STYLES;
 
+  // If a Maps API key is present but the Google Maps script doesn't load
+  // (auth failure, network block, or invalid key), fall back to the SVG map
+  // after a short timeout to avoid leaving users with a blank area.
+  useEffect(() => {
+    if (!MAPS_API_KEY) return;
+    let timeoutId = null;
+    if (!window.google) {
+      timeoutId = setTimeout(() => {
+        console.warn("Google Maps did not load in time; using SVG fallback.");
+        setMapError(true);
+      }, 4000);
+    }
+    return () => {
+      if (timeoutId) clearTimeout(timeoutId);
+    };
+  }, [MAPS_API_KEY]);
+
   if (mapError) {
     return (
       <SVGFallbackMap

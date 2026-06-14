@@ -76,12 +76,12 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
 
   const originSuggestions = DEPOT_LIST.filter(d => 
     d.name.toLowerCase().includes(originText.toLowerCase()) ||
-    d.nameMl.includes(originText)
+    (d.nameMl || "").toLowerCase().includes(originText.toLowerCase())
   ).slice(0, 5);
 
   const destSuggestions = DEPOT_LIST.filter(d => 
     d.name.toLowerCase().includes(destText.toLowerCase()) ||
-    d.nameMl.includes(destText)
+    (d.nameMl || "").toLowerCase().includes(destText.toLowerCase())
   ).slice(0, 5);
 
   const handleSwap = () => {

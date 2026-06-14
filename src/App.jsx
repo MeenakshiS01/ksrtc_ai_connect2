@@ -4,6 +4,7 @@ import { I18nProvider, useTranslation } from "./i18n";
 
 // Component imports
 import JourneyPlanner from "./components/JourneyPlanner";
+import ErrorBoundary from "./components/ErrorBoundary";
 import LiveTracker from "./components/LiveTracker";
 import FoodStopMap from "./components/FoodStopMap";
 import DepotFinder from "./components/DepotFinder";
@@ -833,7 +834,9 @@ function AppContent() {
 export default function App() {
   return (
     <I18nProvider>
-      <AppContent />
+      <ErrorBoundary>
+        <AppContent />
+      </ErrorBoundary>
     </I18nProvider>
   );
 }

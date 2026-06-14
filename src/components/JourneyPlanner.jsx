@@ -266,12 +266,12 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
   // Auto-complete suggestion lists
   const originSuggestions = DEPOT_LIST.filter(d =>
     d.name.toLowerCase().includes(originText.toLowerCase()) ||
-    d.nameMl.includes(originText)
+    (d.nameMl || "").toLowerCase().includes(originText.toLowerCase())
   ).slice(0, 5);
 
   const destSuggestions = DEPOT_LIST.filter(d =>
     d.name.toLowerCase().includes(destText.toLowerCase()) ||
-    d.nameMl.includes(destText)
+    (d.nameMl || "").toLowerCase().includes(destText.toLowerCase())
   ).slice(0, 5);
 
   // Determine Peak / Normal / Off-peak pricing multiplier
