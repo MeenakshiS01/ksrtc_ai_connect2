@@ -131,8 +131,13 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Smartphone Container Mock */
+html {
+  overflow-x: hidden;
+}
+
 .phone-container {
+  min-width: 0;
+  min-height: 100vh;
   width: 100%;
   max-width: 430px;
   height: 100vh;
@@ -147,6 +152,16 @@ body {
   border: 0.5px solid var(--border);
   border-radius: var(--radius-xl);
   transition: background-color 220ms ease;
+}
+
+.phone-container, .phone-container > main, .phone-container header, .phone-container .ksrtc-card, .phone-container button, .phone-container input, .phone-container select, .phone-container textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.phone-container .btn-ghost-chip, .phone-container .btn-primary, .phone-container .btn-secondary, .phone-container .btn-icon {
+  min-width: 0;
+  word-break: break-word;
 }
 
 @media (max-width: 768px) {

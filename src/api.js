@@ -1,6 +1,6 @@
 // Frontend API utility with error handling and retries
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://ksrtc-ai-connect.vercel.app";
 const MAX_RETRIES = 3;
 const RETRY_DELAY = 1000; // ms
 

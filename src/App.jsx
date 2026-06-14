@@ -1,6 +1,17 @@
 import React, { useState, useEffect } from "react";
 import { Home, Ticket, Navigation, Utensils, MoreHorizontal, Bell, ShieldAlert, Award, Volume2, Globe, Sun, Moon, MapPin, Bot, Car, GraduationCap, Package, QrCode, FileText } from "lucide-react";
 import { I18nProvider, useTranslation } from "./i18n";
+import { DEPOT_LIST } from "./data/depots";
+
+// Haversine distance in km between two {lat, lng} points
+function geoDistKm(p1, p2) {
+  const R = 6371, rad = Math.PI / 180;
+  const dLat = (p2.lat - p1.lat) * rad;
+  const dLng = (p2.lng - p1.lng) * rad;
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(p1.lat * rad) * Math.cos(p2.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
 
 // Component imports
 import JourneyPlanner from "./components/JourneyPlanner";
@@ -32,6 +43,32 @@ function AppContent() {
   const [showChatDrawer, setShowChatDrawer] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [feedbackTicket, setFeedbackTicket] = useState(null);
+
+  // Real GPS-derived location label shown in header
+  const [userLocationName, setUserLocationName] = useState("KERALA");
+
+  useEffect(() => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        let nearest = null;
+        let minDist = Infinity;
+        DEPOT_LIST.forEach((depot) => {
+          const d = geoDistKm(coords, depot);
+          if (d < minDist) { minDist = d; nearest = depot; }
+        });
+        if (nearest) {
+          // Show first word of depot name in uppercase (e.g. "ERNAKULAM")
+          setUserLocationName(nearest.name.split(" ")[0].toUpperCase());
+        }
+      },
+      () => {
+        // Permission denied — keep default "KERALA"
+      },
+      { timeout: 8000, enableHighAccuracy: false }
+    );
+  }, []);
 
   // Base system notifications (always present)
   const BASE_NOTIFICATIONS = [
@@ -89,24 +126,8 @@ function AppContent() {
     localStorage.setItem("ksrtc_theme", next);
   };
 
-  useEffect(() => {
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    const handleChange = (e) => {
-      setTheme(e.matches ? "dark" : "light");
-    };
-    if (mediaQuery.addEventListener) {
-      mediaQuery.addEventListener("change", handleChange);
-    } else {
-      mediaQuery.addListener(handleChange);
-    }
-    return () => {
-      if (mediaQuery.removeEventListener) {
-        mediaQuery.removeEventListener("change", handleChange);
-      } else {
-        mediaQuery.removeListener(handleChange);
-      }
-    };
-  }, []);
+  // NOTE: The duplicate media query listener above (without manualTheme guard)
+  // has been removed — it was overwriting manual dark/light mode toggle choices.
 
   // Tickets state
   const [myTickets, setMyTickets] = useState([]);
@@ -226,14 +247,8 @@ function AppContent() {
         WebkitBackdropFilter: 'blur(20px)',
         paddingTop: "max(8px, env(safe-area-inset-top))"
       }}>
-        {/* Top Row: Real-time IST clock */}
-        <div style={{ display: "flex", justifyContent: "center", width: "100%", fontSize: "10px", fontFamily: "var(--font-mono)", color: "var(--text-muted)", paddingBottom: "4px" }}>
-          <span style={{ letterSpacing: "0.05em", fontWeight: 500 }}>
-            {activeBus && activeBus.origin ? activeBus.origin.substring(0, 8).toUpperCase() : "KOCHI"} &bull; <span style={{ color: "var(--ksrtc-red)", fontWeight: "bold" }}>{currentTime}</span>
-          </span>
-        </div>
 
-        {/* Top Row (now Bottom): Logo & Actions */}
+        {/* Top Row: Logo & Actions */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", paddingTop: "4px" }}>
           {/* Left: KSRTC Logo and Title */}
           <div style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0 }} onClick={() => { setActiveTab("home"); window.location.hash = ""; }}>
@@ -304,7 +319,7 @@ function AppContent() {
           </div>
         </div>
 
-        {/* Bottom Row: Real-time IST clock — hidden on very small screens */}
+        {/* Location & IST Clock Row — single clock, real GPS location */}
         <div className="font-mono" style={{
           fontSize: "10px",
           color: "var(--text-secondary)",
@@ -314,7 +329,9 @@ function AppContent() {
           borderTop: theme === 'dark' ? '0.5px solid rgba(255,255,255,0.05)' : '0.5px solid rgba(0,0,0,0.05)'
         }}>
           <span className="header-clock-location" style={{ display: "inline" }}>
-            {activeBus && activeBus.origin ? activeBus.origin.substring(0, 8).toUpperCase() : "KOCHI"} ·{" "}
+            {activeBus && activeBus.origin
+              ? activeBus.origin.substring(0, 10).toUpperCase()
+              : userLocationName} ·{" "}
           </span>
           {currentTime}
         </div>

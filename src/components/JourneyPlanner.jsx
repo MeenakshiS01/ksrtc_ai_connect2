@@ -6,6 +6,8 @@ import { FLEET_TYPES } from "../data/fleet";
 import { useTranslation } from "../i18n";
 import KSRTCMap from "./KSRTCMap";
 import { useDirectionsRoute } from "../hooks/useDirectionsRoute";
+import { formatIST } from "../lib/time";
+import LocationSelector from "./LocationSelector";
 
 const calculateDistanceKm = (o, d) => {
   if (!o || !d) return 0;
@@ -176,10 +178,11 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     };
 
     const handleLocationError = () => {
-      const fallback = { lat: 9.9816, lng: 76.2998 };
-      setUserLocation(fallback);
-      setLocationStatus("fallback");
-      loadNearby(fallback);
+      // Do not assume a default city when user denies or geolocation fails.
+      // Leave `userLocation` null so the UI shows a neutral state instead
+      // of always claiming "Kochi". Mark location status as denied/fallback.
+      setUserLocation(null);
+      setLocationStatus("denied");
     };
 
     if (navigator.geolocation) {
@@ -188,6 +191,39 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
       handleLocationError();
     }
   }, []);
+
+  const handleSelectLocation = async (coords, label) => {
+    if (!coords) {
+      setLocationStatus('detecting');
+      return;
+    }
+    setUserLocation(coords);
+    // trigger nearby load in JourneyPlanner by incrementing searchTrigger
+    setLocationStatus('ready');
+  };
+
+  const handleRetryGeo = () => {
+    setLocationStatus('detecting');
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition((p) => {
+      const coords = { lat: p.coords.latitude, lng: p.coords.longitude };
+      setUserLocation(coords);
+      setLocationStatus('ready');
+    }, () => setLocationStatus('denied'));
+  };
+
+  const handleUseIP = async () => {
+    try {
+      const res = await fetch('https://ipapi.co/json/');
+      const data = await res.json();
+      if (data.latitude && data.longitude) {
+        const coords = { lat: data.latitude, lng: data.longitude };
+        setUserLocation(coords);
+        setLocationStatus('ready');
+      }
+    } catch (e) {
+      console.warn('IP lookup failed', e);
+    }
+  };
 
   const [buses, setBuses] = useState([]);
   const [searched, setSearched] = useState(false);
@@ -274,6 +310,18 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     (d.nameMl || "").toLowerCase().includes(destText.toLowerCase())
   ).slice(0, 5);
 
+  const findDepotByDisplayName = (text) => {
+    if (!text) return null;
+    const normalized = text.trim().toLowerCase();
+    return DEPOT_LIST.find(d =>
+      d.name.toLowerCase() === normalized ||
+      (d.nameMl || "").toLowerCase() === normalized ||
+      (d.nameHi || "").toLowerCase() === normalized ||
+      (d.nameTa || "").toLowerCase() === normalized ||
+      (d.nameBn || "").toLowerCase() === normalized
+    );
+  };
+
   // Determine Peak / Normal / Off-peak pricing multiplier
   // Off-peak: Tue/Wed (0.85x), Peak: Sat/Sun (1.20x), Normal: Mon/Thu/Fri (1.00x)
   const getFareMultiplier = (dateStr) => {
@@ -288,8 +336,35 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
   const handleSearch = (e) => {
     e.preventDefault();
     console.log("🔍 [Search] Triggered - origin:", origin?.name, "dest:", destination?.name);
-    if (!origin || !destination) {
+
+    let routeOrigin = origin;
+    let routeDestination = destination;
+
+    if (!routeOrigin && originText) {
+      const matchedOrigin = findDepotByDisplayName(originText);
+      if (matchedOrigin) {
+        routeOrigin = matchedOrigin;
+        setOrigin(matchedOrigin);
+        setOriginText(matchedOrigin.name);
+      }
+    }
+
+    if (!routeDestination && destText) {
+      const matchedDest = findDepotByDisplayName(destText);
+      if (matchedDest) {
+        routeDestination = matchedDest;
+        setDestination(matchedDest);
+        setDestText(matchedDest.name);
+      }
+    }
+
+    if (!routeOrigin || !routeDestination) {
       console.warn("❌ [Search] Missing origin or destination");
+      return;
+    }
+
+    if (routeOrigin.id === routeDestination.id) {
+      alert("Please choose a different destination than the origin.");
       return;
     }
 
@@ -301,7 +376,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
         : parseTimeToMinutes(searchTime);
       searchStartMinutesRef.current = currentSearchStart;
 
-      const routeDistance = distanceKm || calculateDistanceKm(origin, destination);
+      const routeDistance = distanceKm || calculateDistanceKm(routeOrigin, routeDestination);
       const routeDuration = durationMin || Math.round((routeDistance / 55) * 60);
       const searchStart = getSearchStartMinutes();
 
@@ -346,7 +421,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
           co2Saved: parseFloat((routeDistance * 0.12).toFixed(1)),
           routeDistanceKm: parseFloat(routeDistance.toFixed(1)),
           routeDurationMin: routeDuration,
-          waypoints: waypoints && waypoints.length > 0 ? waypoints : generateRouteWaypoints(origin, destination)
+          waypoints: waypoints && waypoints.length > 0 ? waypoints : generateRouteWaypoints(routeOrigin, routeDestination)
         };
       });
 
@@ -357,8 +432,8 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
       setBookingStep("search");
 
       // Save to search history
-      if (origin && destination) {
-        const entry = { origin: origin.name, destination: destination.name, timestamp: Date.now() };
+      if (routeOrigin && routeDestination) {
+        const entry = { origin: routeOrigin.name, destination: routeDestination.name, timestamp: Date.now() };
         const existing = JSON.parse(localStorage.getItem("ksrtc_search_history") || "[]");
         const deduped = [entry, ...existing.filter(e => !(e.origin === entry.origin && e.destination === entry.destination))].slice(0, 5);
         localStorage.setItem("ksrtc_search_history", JSON.stringify(deduped));
@@ -383,12 +458,20 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
           setOriginText(matchedOrigin.name);
           setDestination(matchedDest);
           setDestText(matchedDest.name);
+          // Close any open suggestion dropdowns
+          setShowOriginSuggestions(false);
+          setShowDestSuggestions(false);
           localStorage.removeItem("ksrtc_nlp_prefill");
 
           if (autoSearch) {
+            // Directly trigger search after state update — avoids stale closure
             setTimeout(() => {
+              const mockEvent = { preventDefault: () => {} };
+              // Build a self-contained search with the matched depots
               setSearchTrigger(prev => prev + 1);
-            }, 150);
+              // Store refs for the trigger useEffect to pick up
+              pendingAutoSearchRef.current = { origin: matchedOrigin, destination: matchedDest };
+            }, 200);
           }
         }
       } catch (e) {
@@ -397,11 +480,27 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     }
   }, [activeTab]);
 
+  // Ref to hold auto-search depots so trigger effect doesn't use stale closure
+  const pendingAutoSearchRef = React.useRef(null);
+
   useEffect(() => {
-    if (searchTrigger > 0 && origin && destination) {
-      const mockEvent = { preventDefault: () => { } };
-      handleSearch(mockEvent);
+    if (searchTrigger > 0) {
+      const pending = pendingAutoSearchRef.current;
+      if (pending) {
+        pendingAutoSearchRef.current = null;
+        // Build the event and call search with the fresh depots via state setters
+        setOrigin(pending.origin);
+        setDestination(pending.destination);
+        setTimeout(() => {
+          const mockEvent = { preventDefault: () => {} };
+          handleSearch(mockEvent);
+        }, 50);
+      } else if (origin && destination) {
+        const mockEvent = { preventDefault: () => {} };
+        handleSearch(mockEvent);
+      }
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchTrigger]);
 
   // Seat Hold Timer logic
@@ -453,7 +552,24 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
 
   const handleBookSubmit = async (e) => {
     e.preventDefault();
-    if (!passengerName || !passengerAge || !passengerPhone || passengerPhone.length !== 10) return;
+
+    const ticketOrigin = origin || findDepotByDisplayName(originText);
+    const ticketDestination = destination || findDepotByDisplayName(destText);
+
+    if (!ticketOrigin || !ticketDestination) {
+      alert("Please select both origin and destination before booking.");
+      return;
+    }
+
+    if (ticketOrigin.id === ticketDestination.id) {
+      alert("Origin and destination cannot be the same.");
+      return;
+    }
+
+    if (!passengerName || !passengerAge || !passengerPhone || passengerPhone.length !== 10) {
+      alert("Please complete the passenger details with a valid 10-digit mobile number.");
+      return;
+    }
 
     // Respect seat reservations rules
     const ladiesSeats = [5, 6, 9, 10, 13, 14];
@@ -554,14 +670,14 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
             // Construct ticket object
             const ticketObj = {
               pnr,
-              origin: origin.name,
-              originMl: origin.nameMl,
-              originLat: origin.lat,
-              originLng: origin.lng,
-              destination: destination.name,
-              destinationMl: destination.nameMl,
-              destinationLat: destination.lat,
-              destinationLng: destination.lng,
+              origin: ticketOrigin.name,
+              originMl: ticketOrigin.nameMl,
+              originLat: ticketOrigin.lat,
+              originLng: ticketOrigin.lng,
+              destination: ticketDestination.name,
+              destinationMl: ticketDestination.nameMl,
+              destinationLat: ticketDestination.lat,
+              destinationLng: ticketDestination.lng,
               busName: selectedBus.fleet.name,
               busId: selectedBus.id,
               busNumber: selectedBus.busNumber || `KL-15-SW-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -575,10 +691,10 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
               date: searchDate,
               time: selectedBus.depTime,
               arrTime: selectedBus.arrTime,
-              routeDistanceKm: distanceKm || calculateDistanceKm(origin, destination),
-              routeDurationMin: durationMin || Math.round(((distanceKm || calculateDistanceKm(origin, destination)) / 55) * 60),
+              routeDistanceKm: distanceKm || calculateDistanceKm(ticketOrigin, ticketDestination),
+              routeDurationMin: durationMin || Math.round(((distanceKm || calculateDistanceKm(ticketOrigin, ticketDestination)) / 55) * 60),
               routePolyline: routePolyline || [],
-              waypoints: waypoints && waypoints.length > 0 ? waypoints : [origin, destination],
+              waypoints: waypoints && waypoints.length > 0 ? waypoints : [ticketOrigin, ticketDestination],
               speed: (selectedBus.fleet.speedMin + selectedBus.fleet.speedMax) / 2,
               co2Saved: parseFloat((selectedBus.co2Saved * selectedSeats.length).toFixed(1)),
               paymentId: paymentResponse.razorpay_payment_id
@@ -599,7 +715,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
               passenger: passengerName,
               phone: passengerPhone,
               fare: finalAmount,
-              timestamp: new Date().toLocaleString()
+              timestamp: formatIST(new Date())
             });
             localStorage.setItem("ksrtc_manifest", JSON.stringify(manifest));
 
@@ -1209,7 +1325,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                     {/* Row 2: Route times */}
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <div style={{ textAlign: "left" }}>
-                        <div style={{ fontSize: "14px", fontWeight: 500, color: "var(--text-primary)" }}>{origin.name}</div>
+                        <div style={{ fontSize: "14px", fontWeight: 500, color: "var(--text-primary)" }}>{origin?.name ?? "Origin"}</div>
                         <div className="font-mono" style={{ fontSize: "12px", color: "var(--ksrtc-red)", marginTop: "2px" }}>{bus.depTime}</div>
                       </div>
 
@@ -1221,7 +1337,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                       </div>
 
                       <div style={{ textAlign: "right" }}>
-                        <div style={{ fontSize: "14px", fontWeight: 500, color: "var(--text-primary)" }}>{destination.name}</div>
+                        <div style={{ fontSize: "14px", fontWeight: 500, color: "var(--text-primary)" }}>{destination?.name ?? "Destination"}</div>
                         <div className="font-mono" style={{ fontSize: "12px", color: "var(--ksrtc-red)", marginTop: "2px" }}>{bus.arrTime}</div>
                       </div>
                     </div>
@@ -1349,6 +1465,10 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
             </div>
           )}
         </>
+      )}
+
+      {(!userLocation || locationStatus === 'denied') && (
+        <LocationSelector onSelect={handleSelectLocation} onRetryGeolocation={handleRetryGeo} onUseIP={handleUseIP} />
       )}
 
       {bookingStep === "seats" && selectedBus && (

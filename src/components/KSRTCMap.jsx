@@ -546,17 +546,23 @@ export default function KSRTCMap({
       setMapError(true);
     };
 
-    // Load active theme to align SVG fallback colors
+    // Sync theme from localStorage on mount
     const syncTheme = () => {
       setActiveTheme(localStorage.getItem("ksrtc_theme") || "light");
     };
     syncTheme();
-    
-    // Check theme regularly on update
-    const interval = setInterval(syncTheme, 1000);
+
+    // Use storage event instead of polling — fires when localStorage changes
+    const handleStorage = (e) => {
+      if (e.key === "ksrtc_theme") {
+        setActiveTheme(e.newValue || "light");
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+
     return () => {
       window.gm_authFailure = null;
-      clearInterval(interval);
+      window.removeEventListener("storage", handleStorage);
     };
   }, []);
 
