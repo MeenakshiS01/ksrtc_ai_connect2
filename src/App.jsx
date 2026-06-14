@@ -32,16 +32,34 @@ function AppContent() {
   const [showFeedback, setShowFeedback] = useState(false);
   const [feedbackTicket, setFeedbackTicket] = useState(null);
 
-  // Dynamic notifications
-  const [notifications] = useState([
+  // Base system notifications (always present)
+  const BASE_NOTIFICATIONS = [
     { id: 1, icon: "⚠️", title: "Ghat Section Advisory", body: "Thick fog warning at Wayanad Lakkidi Ghat pass. Speed restricted to 20 kmph.", time: "2m ago" },
     { id: 2, icon: "✨", title: "SWIFT Gajaraj Premium", body: "Newly commissioned multi-axle Volvo sleepers added on Bengaluru routes. 10% round-trip discount active.", time: "15m ago" },
     { id: 3, icon: "🚌", title: "Route 220 Delayed", body: "Ernakulam–Thrissur Fast service delayed by ~20 min due to traffic at Chalakudy.", time: "32m ago" },
     { id: 4, icon: "🌧️", title: "Rain Advisory", body: "Heavy rainfall expected along Kozhikode–Wayanad corridor. Allow extra travel time.", time: "1h ago" }
-  ]);
+  ];
+
+  // Dynamic notifications: lost/found reports are prepended, base notifications follow
+  const [notifications, setNotifications] = useState(() => {
+    const dynamic = JSON.parse(localStorage.getItem("ksrtc_notifications") || "[]");
+    return [...dynamic, ...BASE_NOTIFICATIONS];
+  });
+
   const [readNotifications, setReadNotifications] = useState(() => {
     return JSON.parse(localStorage.getItem("ksrtc_read_notifs") || "[]");
   });
+
+  // Real-time notification listener: LostFound component fires this custom event
+  useEffect(() => {
+    const handleNewNotif = (e) => {
+      setNotifications((prev) => [e.detail, ...prev]);
+      // Auto-open the notification drawer for a moment so user sees the alert
+      setShowNotificationDrawer(true);
+    };
+    window.addEventListener("ksrtc:new_notification", handleNewNotif);
+    return () => window.removeEventListener("ksrtc:new_notification", handleNewNotif);
+  }, []);
 
   useEffect(() => {
     if (manualTheme) return;

@@ -29,6 +29,14 @@ export default function AdminDashboard() {
       loadData();
       generateSimulatedBuses();
     }
+
+    const handleNewNotif = () => {
+      if (authenticated) {
+        loadData();
+      }
+    };
+    window.addEventListener("ksrtc:new_notification", handleNewNotif);
+    return () => window.removeEventListener("ksrtc:new_notification", handleNewNotif);
   }, [authenticated]);
 
   const loadData = () => {
@@ -303,14 +311,33 @@ export default function AdminDashboard() {
               <div style={{ textAlign: "center", color: "var(--text-muted)", padding: "20px" }}>No baggage claims registered.</div>
             ) : (
               lostList.map((item) => (
-                <div key={item.id} className="ksrtc-card card-level-1" style={{ display: "flex", gap: "12px", alignItems: "center", border: "1px solid var(--border)", padding: "12px" }}>
+                <div key={item.id} className="ksrtc-card card-level-1" style={{ 
+                  display: "flex", 
+                  gap: "12px", 
+                  alignItems: "center", 
+                  border: `1px solid ${item.type === "Found" ? "rgba(48,209,88,0.3)" : "var(--border)"}`, 
+                  borderLeft: `3px solid ${item.type === "Found" ? "#30D158" : "var(--ksrtc-red)"}`,
+                  padding: "12px" 
+                }}>
                   <img
                     src={item.photoUrl}
                     alt="Claim item reference"
-                    style={{ width: "40px", height: "40px", objectFit: "cover", borderRadius: "4px", border: "1px solid var(--border)" }}
+                    style={{ width: "40px", height: "40px", objectFit: "cover", borderRadius: "4px", border: "1px solid var(--border)", flexShrink: 0 }}
                   />
-                  <div style={{ flex: 1, fontSize: "11px" }}>
-                    <div style={{ fontWeight: "bold", color: "var(--text-primary)" }}>{item.title}</div>
+                  <div style={{ flex: 1, fontSize: "11px", display: "flex", flexDirection: "column", gap: 2 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <span style={{ fontWeight: "bold", color: "var(--text-primary)" }}>{item.title}</span>
+                      <span style={{
+                        fontSize: "8px", 
+                        fontWeight: "bold",
+                        backgroundColor: item.type === "Found" ? "rgba(48,209,88,0.15)" : "rgba(198,40,40,0.1)",
+                        color: item.type === "Found" ? "#30D158" : "var(--ksrtc-red)",
+                        padding: "1px 4px", 
+                        borderRadius: "3px"
+                      }}>
+                        {item.type || "Lost"}
+                      </span>
+                    </div>
                     <div style={{ color: "var(--text-muted)" }}>Bus: {item.busNo} | Claim ID: {item.id}</div>
                   </div>
                   {item.status === "Submitted" ? (
