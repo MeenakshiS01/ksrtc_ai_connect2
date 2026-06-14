@@ -22,70 +22,95 @@ export default function LostFound() {
     setItems(stored);
   }, []);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.title || !formData.busNo) return;
 
     const payload = {
       ...formData,
       type: reportType,
-      id: (reportType === "Found" ? "FD" : "LF") + Math.floor(1000 + Math.random() * 9000),
-      status: "Submitted",
       photoUrl:
         formData.photoUrl ||
-        "https://images.unsplash.com/photo-1544816155-12df9643f363?w=120&auto=format&fit=crop&q=60",
-      timestamp: new Date().toLocaleDateString()
+        "https://images.unsplash.com/photo-1544816155-12df9643f363?w=120&auto=format&fit=crop&q=60"
     };
 
-    // Save to user-facing lost items list
-    const updated = [payload, ...items];
-    setItems(updated);
-    localStorage.setItem("ksrtc_lostItems", JSON.stringify(updated));
-
-    // Save to admin registry
-    const registry = JSON.parse(localStorage.getItem("ksrtc_registry_lost") || "[]");
-    registry.unshift(payload);
-    localStorage.setItem("ksrtc_registry_lost", JSON.stringify(registry));
-
-    // ── Push notification so both the header bell AND admin see it ──
-    const newNotif = {
-      id: `lf_${payload.id}_${Date.now()}`,
-      icon: reportType === "Found" ? "🟢" : "📦",
-      title:
-        reportType === "Found"
-          ? `Item Found: ${payload.title}`
-          : `Lost Item Report: ${payload.title}`,
-      body: `${reportType} report on Bus ${payload.busNo}. Claim ID: ${payload.id}. Contact: ${payload.contact}.`,
-      time: "Just now",
-      isLostFound: true
-    };
-
-    const existingNotifs = JSON.parse(
-      localStorage.getItem("ksrtc_notifications") || "[]"
-    );
-    existingNotifs.unshift(newNotif);
-    localStorage.setItem("ksrtc_notifications", JSON.stringify(existingNotifs));
-
-    // Dispatch real-time event so App.jsx header updates instantly (same tab)
-    window.dispatchEvent(
-      new CustomEvent("ksrtc:new_notification", { detail: newNotif })
-    );
-
-    if (navigator.vibrate) navigator.vibrate(100);
-
-    setSuccess(true);
-    setTimeout(() => {
-      setSuccess(false);
-      setShowForm(false);
-      setFormData({
-        title: "",
-        description: "",
-        busNo: "",
-        dateLost: "",
-        contact: "",
-        photoUrl: ""
+    try {
+      // Send to backend for persistence
+      console.log("📤 Submitting Lost & Found report to backend...");
+      const response = await fetch("/api/lost-found-report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
       });
-    }, 2800);
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || "Failed to submit report");
+      }
+
+      const result = await response.json();
+      console.log("✅ Report submitted successfully:", result.id);
+      
+      const finalPayload = {
+        ...result,
+        id: result.id || (reportType === "Found" ? "FD" : "LF") + Math.floor(1000 + Math.random() * 9000),
+        status: result.status || "Submitted",
+        timestamp: result.timestamp || new Date().toLocaleDateString()
+      };
+
+      // Save to user-facing lost items list (local copy for offline access)
+      const updated = [finalPayload, ...items];
+      setItems(updated);
+      localStorage.setItem("ksrtc_lostItems", JSON.stringify(updated));
+
+      // Save to admin registry (local copy)
+      const registry = JSON.parse(localStorage.getItem("ksrtc_registry_lost") || "[]");
+      registry.unshift(finalPayload);
+      localStorage.setItem("ksrtc_registry_lost", JSON.stringify(registry));
+
+      // ── Push notification to user ──
+      const newNotif = {
+        id: `lf_${finalPayload.id}_${Date.now()}`,
+        icon: reportType === "Found" ? "🟢" : "📦",
+        title:
+          reportType === "Found"
+            ? `Item Found: ${finalPayload.title}`
+            : `Lost Item Report: ${finalPayload.title}`,
+        body: `${reportType} report on Bus ${finalPayload.busNo}. Claim ID: ${finalPayload.id}. Contact: ${finalPayload.contact}.`,
+        time: "Just now",
+        isLostFound: true
+      };
+
+      const existingNotifs = JSON.parse(
+        localStorage.getItem("ksrtc_notifications") || "[]"
+      );
+      existingNotifs.unshift(newNotif);
+      localStorage.setItem("ksrtc_notifications", JSON.stringify(existingNotifs));
+
+      // Dispatch real-time event so App.jsx header updates instantly
+      window.dispatchEvent(
+        new CustomEvent("ksrtc:new_notification", { detail: newNotif })
+      );
+
+      if (navigator.vibrate) navigator.vibrate(100);
+
+      setSuccess(true);
+      setTimeout(() => {
+        setSuccess(false);
+        setShowForm(false);
+        setFormData({
+          title: "",
+          description: "",
+          busNo: "",
+          dateLost: "",
+          contact: "",
+          photoUrl: ""
+        });
+      }, 2800);
+    } catch (error) {
+      console.error("❌ Lost & Found report error:", error);
+      alert("Failed to submit report. Please try again. Error: " + error.message);
+    }
   };
 
   return (

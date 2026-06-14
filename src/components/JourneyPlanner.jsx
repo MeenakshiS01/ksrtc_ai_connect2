@@ -287,75 +287,86 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
 
   const handleSearch = (e) => {
     e.preventDefault();
-    if (!origin || !destination) return;
+    console.log("🔍 [Search] Triggered - origin:", origin?.name, "dest:", destination?.name);
+    if (!origin || !destination) {
+      console.warn("❌ [Search] Missing origin or destination");
+      return;
+    }
 
-    // Lock the search start to the current IST time when searching for today,
-    // otherwise use the selected searchTime for future dates.
-    const currentSearchStart = isSameDate(searchDate)
-      ? getNowMinutes()
-      : parseTimeToMinutes(searchTime);
-    searchStartMinutesRef.current = currentSearchStart;
+    try {
+      // Lock the search start to the current IST time when searching for today,
+      // otherwise use the selected searchTime for future dates.
+      const currentSearchStart = isSameDate(searchDate)
+        ? getNowMinutes()
+        : parseTimeToMinutes(searchTime);
+      searchStartMinutesRef.current = currentSearchStart;
 
-    const routeDistance = distanceKm || calculateDistanceKm(origin, destination);
-    const routeDuration = durationMin || Math.round((routeDistance / 55) * 60);
-    const searchStart = getSearchStartMinutes();
+      const routeDistance = distanceKm || calculateDistanceKm(origin, destination);
+      const routeDuration = durationMin || Math.round((routeDistance / 55) * 60);
+      const searchStart = getSearchStartMinutes();
 
-    const formatTime = (totalMinutes) => {
-      const dayMinutes = 24 * 60;
-      const normalized = ((totalMinutes % dayMinutes) + dayMinutes) % dayMinutes;
-      const hh = String(Math.floor(normalized / 60)).padStart(2, "0");
-      const mm = String(normalized % 60).padStart(2, "0");
-      return `${hh}:${mm}`;
-    };
-
-    // Filter fleet types into matching simulated buses
-    const availableBuses = FLEET_TYPES.map((fleet, idx) => {
-      const speed = (fleet.speedMin + fleet.speedMax) / 2;
-      const durationHours = routeDistance / speed;
-      const durationMinutes = Math.round(durationHours * 60);
-      const rawBase = fleet.isFlat ? fleet.flatFare : routeDistance * fleet.ratePerKm;
-      const baseFare = fleet.isFlat ? fleet.flatFare : Math.max(rawBase, fleet.minFare || 10);
-      const flexiFare = fleet.isFlat ? fleet.flatFare : baseFare * farePolicy.multiplier;
-      const totalFare = flexiFare * 1.05; // 5% Cess
-
-      const offsetMinutes = idx * 45 + (idx % 2 === 0 ? 0 : 12);
-      const departMinutes = searchStart + offsetMinutes;
-      const depTime = formatTime(departMinutes);
-      const arrTime = formatTime(departMinutes + durationMinutes);
-
-      const seatsAvailable = idx === 1 ? 0 : Math.max(0, Math.floor(Math.random() * 15) + 5);
-      const isSurge = seatsAvailable > 0 && seatsAvailable < 8;
-      const finalFare = isSurge ? totalFare * 1.15 : totalFare;
-
-      return {
-        id: `bus-${fleet.id}-${idx}`,
-        fleet,
-        depTime,
-        arrTime,
-        fare: Math.round(finalFare),
-        baseFare: Math.round(baseFare),
-        duration: durationMinutes,
-        seatsAvailable,
-        isSurge,
-        busNumber: `KL-15-SW-${1000 + idx}`,
-        co2Saved: parseFloat((routeDistance * 0.12).toFixed(1)),
-        routeDistanceKm: parseFloat(routeDistance.toFixed(1)),
-        routeDurationMin: routeDuration,
-        waypoints: waypoints && waypoints.length > 0 ? waypoints : generateRouteWaypoints(origin, destination)
+      const formatTime = (totalMinutes) => {
+        const dayMinutes = 24 * 60;
+        const normalized = ((totalMinutes % dayMinutes) + dayMinutes) % dayMinutes;
+        const hh = String(Math.floor(normalized / 60)).padStart(2, "0");
+        const mm = String(normalized % 60).padStart(2, "0");
+        return `${hh}:${mm}`;
       };
-    });
 
-    setBuses(availableBuses);
-    setSearched(true);
-    setBookingStep("search");
+      // Filter fleet types into matching simulated buses
+      const availableBuses = FLEET_TYPES.map((fleet, idx) => {
+        const speed = (fleet.speedMin + fleet.speedMax) / 2;
+        const durationHours = routeDistance / speed;
+        const durationMinutes = Math.round(durationHours * 60);
+        const rawBase = fleet.isFlat ? fleet.flatFare : routeDistance * fleet.ratePerKm;
+        const baseFare = fleet.isFlat ? fleet.flatFare : Math.max(rawBase, fleet.minFare || 10);
+        const flexiFare = fleet.isFlat ? fleet.flatFare : baseFare * farePolicy.multiplier;
+        const totalFare = flexiFare * 1.05; // 5% Cess
 
-    // Save to search history
-    if (origin && destination) {
-      const entry = { origin: origin.name, destination: destination.name, timestamp: Date.now() };
-      const existing = JSON.parse(localStorage.getItem("ksrtc_search_history") || "[]");
-      const deduped = [entry, ...existing.filter(e => !(e.origin === entry.origin && e.destination === entry.destination))].slice(0, 5);
-      localStorage.setItem("ksrtc_search_history", JSON.stringify(deduped));
-      setSearchHistory(deduped);
+        const offsetMinutes = idx * 45 + (idx % 2 === 0 ? 0 : 12);
+        const departMinutes = searchStart + offsetMinutes;
+        const depTime = formatTime(departMinutes);
+        const arrTime = formatTime(departMinutes + durationMinutes);
+
+        const seatsAvailable = idx === 1 ? 0 : Math.max(0, Math.floor(Math.random() * 15) + 5);
+        const isSurge = seatsAvailable > 0 && seatsAvailable < 8;
+        const finalFare = isSurge ? totalFare * 1.15 : totalFare;
+
+        return {
+          id: `bus-${fleet.id}-${idx}`,
+          fleet,
+          depTime,
+          arrTime,
+          fare: Math.round(finalFare),
+          baseFare: Math.round(baseFare),
+          duration: durationMinutes,
+          seatsAvailable,
+          isSurge,
+          busNumber: `KL-15-SW-${1000 + idx}`,
+          co2Saved: parseFloat((routeDistance * 0.12).toFixed(1)),
+          routeDistanceKm: parseFloat(routeDistance.toFixed(1)),
+          routeDurationMin: routeDuration,
+          waypoints: waypoints && waypoints.length > 0 ? waypoints : generateRouteWaypoints(origin, destination)
+        };
+      });
+
+      console.log("✅ [Search] Generated", availableBuses.length, "buses");
+      setBuses(availableBuses);
+      setSearched(true);
+      console.log("✅ [Search] State updated: searched=true, buses count=", availableBuses.length);
+      setBookingStep("search");
+
+      // Save to search history
+      if (origin && destination) {
+        const entry = { origin: origin.name, destination: destination.name, timestamp: Date.now() };
+        const existing = JSON.parse(localStorage.getItem("ksrtc_search_history") || "[]");
+        const deduped = [entry, ...existing.filter(e => !(e.origin === entry.origin && e.destination === entry.destination))].slice(0, 5);
+        localStorage.setItem("ksrtc_search_history", JSON.stringify(deduped));
+        setSearchHistory(deduped);
+      }
+    } catch (error) {
+      console.error("❌ [Search] Error:", error);
+      alert("Search failed: " + error.message);
     }
   };
 
@@ -1115,7 +1126,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
 
           {/* Bus Results List */}
           {searched && (
-            <div style={{ marginTop: "16px", display: "flex", flexDirection: "column", gap: "12px" }}>
+            <div style={{ marginTop: "16px", display: "flex", flexDirection: "column", gap: "12px", minHeight: "100px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "0.5px solid var(--border)", paddingBottom: "8px" }}>
                 <h3 className="section-title" style={{ fontSize: "14px" }}>{t("available_fleet_schedules")}</h3>
                 <div style={{ display: "flex", gap: "5px" }}>
