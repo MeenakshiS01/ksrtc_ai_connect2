@@ -1,31 +1,28 @@
-import { getBooking } from "../backend/lib/bookingsStore.js";
+import { getBooking } from "./lib/mongoDb.js";
+import { corsHeaders, handleOptions, rateLimitIP, handleError, validateInput } from "./lib/middleware.js";
 
 export const config = {
-  runtime: "nodejs"
+  runtime: "nodejs",
+  maxDuration: 10
 };
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  corsHeaders(res);
 
-  if (req.method === "OPTIONS") {
-    return res.status(200).end();
-  }
+  if (handleOptions(req, res)) return;
+  if (!rateLimitIP(req, res)) return;
 
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  if (!getBooking) {
-    return res.status(503).json({ error: "Bookings service unavailable" });
-  }
-
   try {
     const { pnr } = req.query || {};
-    if (!pnr) {
-      return res.status(400).json({ error: "PNR parameter is required" });
+    
+    const errors = validateInput({ pnr }, ["pnr"]);
+    if (errors) {
+      return res.status(400).json({ error: "Validation failed", details: errors });
     }
 
     const booking = await getBooking(pnr);
@@ -33,7 +30,6 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: "Booking not found" });
     }
 
-    // Add the prototype bus number (KL-15-...) if missing
     if (!booking.busNumber) {
       booking.busNumber = `KL-15-${Math.floor(1000 + Math.random() * 9000)}`;
     }
@@ -53,9 +49,8 @@ export default async function handler(req, res) {
         }
       ];
 
-    return res.status(200).json({ booking, routeWaypoints, status: "on route" });
+    res.status(200).json({ booking, routeWaypoints, status: "on route" });
   } catch (error) {
-    console.error("Track booking error:", error);
-    return res.status(500).json({ error: "Failed to track booking", details: error.message });
+    handleError(res, error, "Failed to track booking");
   }
 }

@@ -4,6 +4,7 @@ import cors from "cors";
 import { getAIResponse } from "./lib/aiAssistant.js";
 import { predictETA } from "./lib/etaModel.js";
 import { readBookings, addBooking, getBooking, getDbStatus } from "./lib/bookingsStore.js";
+import { generateTicketPDF } from "../ticketService.js";
 
 const app = express();
 const port = process.env.PORT || 4000;
@@ -199,6 +200,29 @@ app.post("/api/train-model", async (req, res) => {
   } catch (error) {
     console.error("Failed to trigger ML service retraining:", error.message);
     res.status(500).json({ error: "Failed to connect to ML Service" });
+  }
+});
+
+// PDF Ticket Download endpoint
+app.get("/api/download-ticket", async (req, res) => {
+  try {
+    const defaultBusNumber = `KL-15-${Math.floor(1000 + Math.random() * 9000)}`;
+    const ticketData = {
+      pnr: req.query.pnr || "UNKNOWN",
+      passengerName: req.query.passengerName || "Passenger",
+      phoneNumber: req.query.phoneNumber || "N/A",
+      origin: req.query.origin || "Origin",
+      destination: req.query.destination || "Destination",
+      travelDate: req.query.travelDate || new Date().toISOString(),
+      fare: req.query.fare || "0",
+      busNumber: req.query.busNumber || defaultBusNumber,
+      busName: req.query.busName || "KSRTC AI Connect"
+    };
+
+    await generateTicketPDF(ticketData, res);
+  } catch (error) {
+    console.error("PDF generation error:", error);
+    res.status(500).json({ error: "Failed to generate PDF ticket", details: error.message });
   }
 });
 

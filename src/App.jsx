@@ -210,7 +210,7 @@ function AppContent() {
         {/* Top Row: Real-time IST clock */}
         <div style={{ display: "flex", justifyContent: "center", width: "100%", fontSize: "10px", fontFamily: "var(--font-mono)", color: "var(--text-muted)", paddingBottom: "4px" }}>
           <span style={{ letterSpacing: "0.05em", fontWeight: 500 }}>
-            {locationName} &bull; <span style={{ color: "var(--ksrtc-red)", fontWeight: "bold" }}>{time.toLocaleTimeString('en-IN', { hour12: false })}</span> IST
+            {activeBus && activeBus.origin ? activeBus.origin.substring(0, 8).toUpperCase() : "KOCHI"} &bull; <span style={{ color: "var(--ksrtc-red)", fontWeight: "bold" }}>{currentTime}</span>
           </span>
         </div>
 
