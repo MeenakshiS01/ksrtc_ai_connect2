@@ -236,6 +236,7 @@ function AppContent() {
     <div className={`phone-container ${theme}`}>
       {/* Top Header Section — Mobile-responsive */}
       <header style={{
+        position: "relative",
         display: "flex",
         flexDirection: "column",
         padding: "8px 12px",
@@ -249,7 +250,7 @@ function AppContent() {
       }}>
 
         {/* Top Row: Logo & Actions */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", paddingTop: "4px" }}>
+        <div style={{ position: "relative", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", paddingTop: "4px" }}>
           {/* Left: KSRTC Logo and Title */}
           <div style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0 }} onClick={() => { setActiveTab("home"); window.location.hash = ""; }}>
             <svg width="22" height="22" viewBox="0 0 100 100">
@@ -307,11 +308,11 @@ function AppContent() {
               onClick={() => {
                 setShowNotificationDrawer(!showNotificationDrawer);
               }}
-              style={{ background: "none", border: "none", color: "var(--text-secondary)", cursor: "pointer", position: "relative", padding: "4px", display: "flex", alignItems: "center", justifyContent: "center" }}
+              style={{ position: "absolute", top: 12, right: 12, background: "none", border: "none", color: "var(--text-secondary)", cursor: "pointer", padding: "6px", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }}
             >
-              <Bell size={16} color={notifications.filter(n => !readNotifications.includes(n.id)).length > 0 ? "var(--ksrtc-red)" : "var(--text-secondary)"} />
+              <Bell size={18} color={notifications.filter(n => !readNotifications.includes(n.id)).length > 0 ? "var(--ksrtc-red)" : "var(--text-secondary)"} />
               {notifications.filter(n => !readNotifications.includes(n.id)).length > 0 && (
-                <span style={{ position: "absolute", top: -2, right: -2, minWidth: 13, height: 13, backgroundColor: "var(--ksrtc-red)", borderRadius: "7px", fontSize: "7px", fontWeight: "bold", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 2px" }}>
+                <span style={{ position: "absolute", top: -4, right: -4, minWidth: 14, height: 14, backgroundColor: "var(--ksrtc-red)", borderRadius: "7px", fontSize: "8px", fontWeight: "bold", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 3px" }}>
                   {notifications.filter(n => !readNotifications.includes(n.id)).length}
                 </span>
               )}

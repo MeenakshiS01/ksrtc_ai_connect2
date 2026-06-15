@@ -198,7 +198,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
       return;
     }
     setUserLocation(coords);
-    // trigger nearby load in JourneyPlanner by incrementing searchTrigger
+    loadNearby(coords);
     setLocationStatus('ready');
   };
 
@@ -207,6 +207,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     if (navigator.geolocation) navigator.geolocation.getCurrentPosition((p) => {
       const coords = { lat: p.coords.latitude, lng: p.coords.longitude };
       setUserLocation(coords);
+      loadNearby(coords);
       setLocationStatus('ready');
     }, () => setLocationStatus('denied'));
   };
@@ -218,6 +219,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
       if (data.latitude && data.longitude) {
         const coords = { lat: data.latitude, lng: data.longitude };
         setUserLocation(coords);
+        loadNearby(coords);
         setLocationStatus('ready');
       }
     } catch (e) {
@@ -640,8 +642,9 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
       }
 
       // 2. Open Razorpay Checkout or mock payment for prototype
+      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID || 'rzp_test_mock_key';
       const options = {
-        key: 'rzp_test_mock_key', // Mock key for prototype
+        key: razorpayKey,
         amount: order.amount,
         currency: order.currency,
         name: "KSRTC AI Connect",
@@ -750,21 +753,15 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
             razorpay_signature: "mock_signature"
           });
         }, 1500);
-      } else if (window.Razorpay) {
+      } else if (!window.Razorpay) {
+        alert("Razorpay checkout did not load. Please refresh the page and try again.");
+        return;
+      } else {
         const rzp = new window.Razorpay(options);
         rzp.on('payment.failed', function (response) {
           alert("Payment failed: " + response.error.description);
         });
         rzp.open();
-      } else {
-        console.warn("Razorpay library not loaded. Bypassing and simulating mock payment...");
-        setTimeout(() => {
-          options.handler({
-            razorpay_order_id: order.id,
-            razorpay_payment_id: `pay_mock_${Math.random().toString(36).substring(2, 11)}`,
-            razorpay_signature: "mock_signature"
-          });
-        }, 1500);
       }
     } catch (error) {
       console.error("Order creation failed", error);
