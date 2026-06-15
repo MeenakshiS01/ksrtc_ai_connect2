@@ -124,6 +124,9 @@ function AppContent() {
     setTheme(next);
     setManualTheme(true);
     localStorage.setItem("ksrtc_theme", next);
+    // Dispatch a storage event so KSRTCMap syncs theme within the same tab
+    // (native 'storage' event only fires in other tabs/windows)
+    window.dispatchEvent(new StorageEvent("storage", { key: "ksrtc_theme", newValue: next }));
   };
 
   // NOTE: The duplicate media query listener above (without manualTheme guard)
