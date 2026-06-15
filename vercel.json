@@ -1,32 +1,62 @@
 {
-  "functions": {
-    "api/**/*.js": {
-      "maxDuration": 30
-    }
-  },
-  "rewrites": [
+  "version": 2,
+  "builds": [
     {
-      "source": "/api/track/:pnr",
-      "destination": "/api/track?pnr=:pnr"
+      "src": "package.json",
+      "use": "@vercel/static-build",
+      "config": {
+        "distDir": "dist"
+      }
     },
     {
-      "source": "/((?!api/.*).*)",
-      "destination": "/index.html"
+      "src": "api/**/*.js",
+      "use": "@vercel/node"
     }
   ],
-  "headers": [
+  "routes": [
     {
-      "source": "/api/(.*)",
-      "headers": [
-        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
-        { "key": "Pragma", "value": "no-cache" }
-      ]
+      "src": "/api/track/(.*)",
+      "dest": "/api/track.js?pnr=$1"
+    },
+    {
+      "src": "/api/health",
+      "dest": "/api/health.js"
+    },
+    {
+      "src": "/api/bookings",
+      "dest": "/api/bookings.js"
+    },
+    {
+      "src": "/api/assistant",
+      "dest": "/api/assistant.js"
+    },
+    {
+      "src": "/api/predict-eta",
+      "dest": "/api/predict-eta.js"
+    },
+    {
+      "src": "/api/create-order",
+      "dest": "/api/create-order.js"
+    },
+    {
+      "src": "/api/verify-payment",
+      "dest": "/api/verify-payment.js"
+    },
+    {
+      "src": "/api/download-ticket",
+      "dest": "/api/download-ticket.js"
+    },
+    {
+      "src": "/api/train-model",
+      "dest": "/api/train-model.js"
+    },
+    {
+      "src": "/api/lost-found-report",
+      "dest": "/api/lost-found-report.js"
+    },
+    {
+      "src": "/((?!api/.*).*)",
+      "dest": "/index.html"
     }
-  ],
-  "env": {
-    "NODE_ENV": "production"
-  },
-  "buildCommand": "npm run build",
-  "outputDirectory": "dist",
-  "installCommand": "npm install"
+  ]
 }
