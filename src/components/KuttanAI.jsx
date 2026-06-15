@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Send, Mic, MicOff, Volume2, VolumeX, X } from "lucide-react";
 import { useTranslation } from "../i18n";
+import { formatTimeIST } from "../lib/time";
 import { DEPOT_LIST } from "../data/depots";
 
 const MOCK_KUTTAN_INTELLIGENCE = [
@@ -30,7 +31,7 @@ const QUICK_SUGGESTIONS = [
 export default function KuttanAI({ onClose, setActiveTab, setActiveMorePanel }) {
   const { t, lang } = useTranslation();
   const [messages, setMessages] = useState([
-    { sender: "bot", text: "Namaskaram! I am Kuttan, your KSRTC virtual transit assistant. How can I help you today?", timestamp: new Date().toLocaleTimeString() }
+    { sender: "bot", text: "Namaskaram! I am Kuttan, your KSRTC virtual transit assistant. How can I help you today?", timestamp: formatTimeIST(new Date()) }
   ]);
   const [inputText, setInputText] = useState("");
   const [isListening, setIsListening] = useState(false);
@@ -175,7 +176,7 @@ export default function KuttanAI({ onClose, setActiveTab, setActiveMorePanel }) 
     if (!inputText.trim()) return;
 
     const query = inputText;
-    const userMsg = { sender: "user", text: query, timestamp: new Date().toLocaleTimeString() };
+    const userMsg = { sender: "user", text: query, timestamp: formatTimeIST(new Date()) };
     setMessages(prev => [...prev, userMsg]);
     setInputText("");
     setLoading(true);

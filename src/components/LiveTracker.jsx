@@ -44,6 +44,14 @@ const defaultWaypoints = [
 
 export default function LiveTracker({ activeBus, onSetBusActive }) {
   const { t, lang } = useTranslation();
+  const localizedName = (item) => {
+    if (!item) return "";
+    if (lang === "ML") return item.nameMl || item.name;
+    if (lang === "HI") return item.nameHi || item.name;
+    if (lang === "TA") return item.nameTa || item.name;
+    if (lang === "BN") return item.nameBn || item.name;
+    return item.name;
+  };
   const [bellStops, setBellStops] = useState({}); // Stop PNR/ID -> Boolean
   const [userLocation, setUserLocation] = useState(null);
   const [selectedStop, setSelectedStop] = useState(null);
@@ -68,12 +76,12 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
 
   const originSuggestions = DEPOT_LIST.filter(d => 
     d.name.toLowerCase().includes(originText.toLowerCase()) ||
-    d.nameMl.includes(originText)
+    (d.nameMl || "").toLowerCase().includes(originText.toLowerCase())
   ).slice(0, 5);
 
   const destSuggestions = DEPOT_LIST.filter(d => 
     d.name.toLowerCase().includes(destText.toLowerCase()) ||
-    d.nameMl.includes(destText)
+    (d.nameMl || "").toLowerCase().includes(destText.toLowerCase())
   ).slice(0, 5);
 
   const handleSwap = () => {
@@ -144,28 +152,38 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
   };
 
   const originDepot = useMemo(() => {
-    return activeBus && activeBus.originLat != null && activeBus.originLng != null
+    if (!activeBus) return null;
+    const depotFromList = DEPOT_LIST.find(d => d.name === activeBus.origin || d.id === activeBus.originId);
+    return activeBus.originLat != null && activeBus.originLng != null
       ? {
-          id: activeBus.originId || "origin",
+          id: activeBus.originId || (depotFromList ? depotFromList.id : "origin"),
           name: activeBus.origin || "Origin",
-          nameMl: activeBus.originMl,
+          nameMl: activeBus.originMl || (depotFromList ? depotFromList.nameMl : ""),
+          nameHi: depotFromList ? depotFromList.nameHi : activeBus.origin,
+          nameTa: depotFromList ? depotFromList.nameTa : activeBus.origin,
+          nameBn: depotFromList ? depotFromList.nameBn : activeBus.origin,
           lat: activeBus.originLat,
           lng: activeBus.originLng
         }
       : null;
-  }, [activeBus?.originId, activeBus?.origin, activeBus?.originMl, activeBus?.originLat, activeBus?.originLng]);
+  }, [activeBus]);
 
   const destinationDepot = useMemo(() => {
-    return activeBus && activeBus.destinationLat != null && activeBus.destinationLng != null
+    if (!activeBus) return null;
+    const depotFromList = DEPOT_LIST.find(d => d.name === activeBus.destination || d.id === activeBus.destinationId);
+    return activeBus.destinationLat != null && activeBus.destinationLng != null
       ? {
-          id: activeBus.destinationId || "destination",
+          id: activeBus.destinationId || (depotFromList ? depotFromList.id : "destination"),
           name: activeBus.destination || "Destination",
-          nameMl: activeBus.destinationMl,
+          nameMl: activeBus.destinationMl || (depotFromList ? depotFromList.nameMl : ""),
+          nameHi: depotFromList ? depotFromList.nameHi : activeBus.destination,
+          nameTa: depotFromList ? depotFromList.nameTa : activeBus.destination,
+          nameBn: depotFromList ? depotFromList.nameBn : activeBus.destination,
           lat: activeBus.destinationLat,
           lng: activeBus.destinationLng
         }
       : null;
-  }, [activeBus?.destinationId, activeBus?.destination, activeBus?.destinationMl, activeBus?.destinationLat, activeBus?.destinationLng]);
+  }, [activeBus]);
 
   const intermediateWaypointsForRoute = useMemo(() => {
     let sourceWaypoints = [];
@@ -262,13 +280,13 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
         {/* Greetings / Title */}
         <div style={{ padding: "8px 4px 4px 4px" }}>
           <div style={{ fontSize: "11px", fontFamily: "var(--font-body)", fontWeight: 500, letterSpacing: "0.12em", color: "var(--text-muted)" }}>
-            REAL-TIME TRACKING · തത്സമയ ട്രാക്കിംഗ്
+            REAL-TIME TRACKING · {t("live_track")}
           </div>
           <div className="display-title" style={{ marginTop: "4px", fontSize: "24px" }}>
-            Track Live Buses
+            {t("live_track")}
           </div>
           <p style={{ margin: "6px 0 0 0", fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.5 }}>
-            Select a pickup point and destination to find scheduled buses and follow their live location.
+            {lang === "EN" ? "Select a pickup point and destination to find scheduled buses and follow their live location." : t("search_buses")}
           </p>
         </div>
 
@@ -277,12 +295,12 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
           <form onSubmit={handleSearch} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             {/* FROM input */}
             <div style={{ position: "relative" }}>
-              <label style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px", display: "block" }}>Pickup Point (Origin)</label>
+              <label style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px", display: "block" }}>{t("origin")}</label>
               <div style={{ display: "flex", alignItems: "center", border: "0.5px solid var(--border)", borderRadius: "var(--radius-md)", padding: "0 12px", height: "52px", backgroundColor: "var(--surface-2)" }}>
                 <MapPin size={16} color="var(--ksrtc-red)" style={{ marginRight: "8px" }} />
                 <input
                   type="text"
-                  placeholder="Search pickup depot..."
+                  placeholder={t("search_origin_depot") || "Search pickup depot..."}
                   value={originText}
                   onChange={(e) => {
                     setOriginText(e.target.value);
@@ -305,7 +323,7 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
                       style={{ padding: "10px 12px", cursor: "pointer", borderBottom: "0.5px solid var(--border-muted)", fontSize: "13px" }}
                     >
                       {d.name}{lang !== "EN" && (
-                        <span style={{ fontSize: "10px", color: "var(--text-muted)" }}> ({lang === "ML" ? (d.nameMl || d.name) : d.name})</span>
+                        <span style={{ fontSize: "10px", color: "var(--text-muted)" }}> ({localizedName(d)})</span>
                       )}
                     </div>
                   ))}
@@ -341,12 +359,12 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
 
             {/* TO input */}
             <div style={{ position: "relative" }}>
-              <label style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px", display: "block" }}>Destination</label>
+              <label style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px", display: "block" }}>{t("destination")}</label>
               <div style={{ display: "flex", alignItems: "center", border: "0.5px solid var(--border)", borderRadius: "var(--radius-md)", padding: "0 12px", height: "52px", backgroundColor: "var(--surface-2)" }}>
                 <MapPin size={16} color="var(--ksrtc-red)" style={{ marginRight: "8px" }} />
                 <input
                   type="text"
-                  placeholder="Search destination depot..."
+                  placeholder={t("search_destination") || "Search destination depot..."}
                   value={destText}
                   onChange={(e) => {
                     setDestText(e.target.value);
@@ -369,7 +387,7 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
                       style={{ padding: "10px 12px", cursor: "pointer", borderBottom: "0.5px solid var(--border-muted)", fontSize: "13px" }}
                     >
                       {d.name}{lang !== "EN" && (
-                        <span style={{ fontSize: "10px", color: "var(--text-muted)" }}> ({lang === "ML" ? (d.nameMl || d.name) : d.name})</span>
+                        <span style={{ fontSize: "10px", color: "var(--text-muted)" }}> ({localizedName(d)})</span>
                       )}
                     </div>
                   ))}
@@ -379,7 +397,7 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
 
             <button type="submit" className="btn-primary" style={{ marginTop: "12px", gap: "8px" }}>
               <Compass size={16} />
-              Find Live Buses
+              {t("search_buses")}
             </button>
           </form>
         </div>
@@ -757,7 +775,7 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
             {originDepot && (
               <div className="ksrtc-card card-level-1" style={{ padding: "8px 12px", display: "flex", flexDirection: "column", gap: "2px" }}>
                 <div style={{ fontSize: "9px", color: "var(--text-muted)", fontWeight: 500 }}>
-                  PICKUP ARRIVAL ({lang === "ML" ? originDepot.nameMl : originDepot.name})
+                  PICKUP ARRIVAL ({localizedName(originDepot)})
                 </div>
                 {currentWaypointIdx === 0 ? (
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -781,14 +799,14 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: "9px", color: "var(--text-muted)", fontWeight: 500 }}>NEXT STOP</div>
                 <div style={{ fontSize: "12px", fontWeight: 500, color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginTop: "2px" }}>
-                  {lang === "ML" && stopsInfo[currentWaypointIdx] ? stopsInfo[currentWaypointIdx].nameMl : nextStop}
+                  {stopsInfo[currentWaypointIdx] ? localizedName(stopsInfo[currentWaypointIdx]) : nextStop}
                 </div>
               </div>
               <button
                 onClick={() => {
                   const currentStop = stopsInfo[currentWaypointIdx];
                   if (currentStop) {
-                    toggleBell(currentStop.id, lang === "ML" ? currentStop.nameMl : currentStop.name);
+                    toggleBell(currentStop.id, localizedName(currentStop));
                   }
                 }}
                 style={{
@@ -889,7 +907,7 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
                         <span style={{ fontSize: "9px", color: "var(--success)" }}>✓</span>
                       ) : (
                         <button
-                          onClick={() => toggleBell(stop.id, lang === "ML" ? stop.nameMl : stop.name)}
+                          onClick={() => toggleBell(stop.id, localizedName(stop))}
                           style={{
                             background: "none",
                             border: "none",
@@ -925,7 +943,7 @@ export default function LiveTracker({ activeBus, onSetBusActive }) {
                       marginTop: "6px",
                       whiteSpace: "nowrap"
                     }}>
-                      {lang === "ML" ? stop.nameMl : stop.name}
+                      {localizedName(stop)}
                     </span>
                     {!isPassed && (
                       <span style={{ fontSize: "8px", color: "var(--text-muted)", fontFamily: "var(--font-mono)", marginTop: "2px" }}>

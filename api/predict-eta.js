@@ -1,34 +1,34 @@
-import { predictETA } from "../backend/lib/etaModel.js";
+import { predictETA } from "./lib/etaModel.js";
+import { corsHeaders, handleOptions, rateLimitIP, handleError, validateInput } from "./lib/middleware.js";
 
 export const config = {
-  runtime: "nodejs"
+  runtime: "nodejs",
+  maxDuration: 10
 };
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  
-  if (req.method === "OPTIONS") {
-    return res.status(200).end();
-  }
+  corsHeaders(res);
 
-  const params = req.method === "POST" ? req.body : req.query;
-  const { distanceKm, hour, dayOfWeek, busClass } = params || {};
+  if (handleOptions(req, res)) return;
+  if (!rateLimitIP(req, res)) return;
 
-  if (!distanceKm) {
-    return res.status(400).json({ error: "distanceKm is required" });
-  }
-
-  if (!predictETA) {
-    return res.status(503).json({ error: "ETA service unavailable" });
+  if (!["GET", "POST"].includes(req.method)) {
+    res.setHeader("Allow", "GET, POST");
+    return res.status(405).json({ error: "Method not allowed" });
   }
 
   try {
+    const params = req.method === "POST" ? req.body : req.query;
+    const { distanceKm, hour, dayOfWeek, busClass } = params || {};
+
+    const errors = validateInput({ distanceKm }, ["distanceKm"]);
+    if (errors) {
+      return res.status(400).json({ error: "Validation failed", details: errors });
+    }
+
     const result = await predictETA({ distanceKm, hour, dayOfWeek, busClass });
-    return res.status(200).json(result);
+    res.status(200).json(result);
   } catch (error) {
-    console.error("ETA error:", error);
-    return res.status(500).json({ error: "ETA prediction failed", details: error.message });
+    handleError(res, error, "ETA prediction failed");
   }
 }

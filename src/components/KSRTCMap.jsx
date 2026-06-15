@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useTranslation } from "../i18n";
-import { APIProvider, Map, AdvancedMarker, InfoWindow, useMap } from "@vis.gl/react-google-maps";
+import { APIProvider, Map, Marker, InfoWindow, useMap } from "@vis.gl/react-google-maps";
 import { AlertCircle } from "lucide-react";
 
 export const MAP_STYLES = [
@@ -546,22 +546,45 @@ export default function KSRTCMap({
       setMapError(true);
     };
 
-    // Load active theme to align SVG fallback colors
+    // Sync theme from localStorage on mount
     const syncTheme = () => {
       setActiveTheme(localStorage.getItem("ksrtc_theme") || "light");
     };
     syncTheme();
-    
-    // Check theme regularly on update
-    const interval = setInterval(syncTheme, 1000);
+
+    // Use storage event instead of polling — fires when localStorage changes
+    const handleStorage = (e) => {
+      if (e.key === "ksrtc_theme") {
+        setActiveTheme(e.newValue || "light");
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+
     return () => {
       window.gm_authFailure = null;
-      clearInterval(interval);
+      window.removeEventListener("storage", handleStorage);
     };
   }, []);
 
   const isDark = activeTheme === "dark";
   const currentStyles = isDark ? MAP_STYLES : LIGHT_MAP_STYLES;
+
+  // If a Maps API key is present but the Google Maps script doesn't load
+  // (auth failure, network block, or invalid key), fall back to the SVG map
+  // after a short timeout to avoid leaving users with a blank area.
+  useEffect(() => {
+    if (!MAPS_API_KEY) return;
+    let timeoutId = null;
+    if (!window.google) {
+      timeoutId = setTimeout(() => {
+        console.warn("Google Maps did not load in time; using SVG fallback.");
+        setMapError(true);
+      }, 4000);
+    }
+    return () => {
+      if (timeoutId) clearTimeout(timeoutId);
+    };
+  }, [MAPS_API_KEY]);
 
   if (mapError) {
     return (
@@ -608,7 +631,7 @@ export default function KSRTCMap({
 
           {/* Render Depot Markers */}
           {depots && depots.map((d, idx) => (
-            <AdvancedMarker
+            <Marker
               key={d.id || idx}
               position={{ lat: d.lat, lng: d.lng }}
               title={d.name}
@@ -618,7 +641,7 @@ export default function KSRTCMap({
 
           {/* Render Active Bus Marker */}
           {activeBus && activeBus.position && (
-            <AdvancedMarker
+            <Marker
               position={{ lat: activeBus.position.lat, lng: activeBus.position.lng }}
               title={activeBus.fleet ? activeBus.fleet.name : "KSRTC Live Bus"}
             />
@@ -626,7 +649,7 @@ export default function KSRTCMap({
 
           {/* Render Multiple simulated buses */}
           {buses && buses.map((bus) => (
-            <AdvancedMarker
+            <Marker
               key={bus.id}
               position={{ lat: bus.lat, lng: bus.lng }}
               title={bus.busNo || "KSRTC Bus"}

@@ -190,7 +190,7 @@ export default function FoodStopMap({ activeBus }) {
                   </span>
                 ) : (
                   <span style={{ fontSize: "10px", color: "var(--warning)", fontWeight: "bold" }}>
-                    Order Closes in {(partner.distanceKm - 5).toFixed(1)} km
+                    Order Closes in {Math.max(0, partner.distanceKm - 5).toFixed(1)} km
                   </span>
                 )}
               </div>

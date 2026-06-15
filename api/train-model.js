@@ -1,15 +1,15 @@
+import { corsHeaders, handleOptions, rateLimitIP, handleError } from "./lib/middleware.js";
+
 export const config = {
-  runtime: "nodejs"
+  runtime: "nodejs",
+  maxDuration: 30
 };
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  corsHeaders(res);
 
-  if (req.method === "OPTIONS") {
-    return res.status(200).end();
-  }
+  if (handleOptions(req, res)) return;
+  if (!rateLimitIP(req, res)) return;
 
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -17,23 +17,28 @@ export default async function handler(req, res) {
   }
 
   const mlServiceUrl = process.env.ML_SERVICE_URL;
+
   if (!mlServiceUrl) {
-    return res.status(501).json({ error: "ML Service not configured. Cannot retrain." });
+    return res.status(501).json({ error: "ML Service not configured" });
   }
 
   try {
-    const response = await fetch(`${mlServiceUrl}/train-model`, {
-      method: "POST"
+    const mlResponse = await fetch(`${mlServiceUrl}/train-model`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(25000)
     });
-    
-    if (response.ok) {
-      const data = await response.json();
-      return res.status(200).json(data);
-    } else {
-      return res.status(response.status).json({ error: "ML Service training failed" });
+
+    if (!mlResponse.ok) {
+      return res.status(mlResponse.status).json({ error: "ML Service training failed" });
     }
+
+    const data = await mlResponse.json();
+    res.status(200).json(data);
   } catch (error) {
-    console.error("Failed to trigger ML service retraining:", error.message);
-    return res.status(500).json({ error: "Failed to connect to ML Service", details: error.message });
+    if (error.name === "AbortError") {
+      return res.status(504).json({ error: "ML Service request timeout" });
+    }
+    handleError(res, error, "Failed to trigger ML service retraining", 503);
   }
 }

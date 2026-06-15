@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { QrCode, Star, ShieldCheck, Camera } from "lucide-react";
 import { useTranslation } from "../i18n";
+import { formatIST } from "../lib/time";
 
 export default function QRScanner() {
   const { t } = useTranslation();
@@ -53,7 +54,7 @@ export default function QRScanner() {
       ratings: { ...ratings },
       avgRating: parseFloat(avgRating.toFixed(1)),
       comment,
-      timestamp: new Date().toLocaleString()
+      timestamp: formatIST(new Date())
     };
 
     // Save into feedbackLog

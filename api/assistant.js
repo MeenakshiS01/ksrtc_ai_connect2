@@ -1,17 +1,16 @@
-import { getAIResponse } from "../backend/lib/aiAssistant.js";
+import { getAIResponse } from "./lib/aiHelper.js";
+import { corsHeaders, handleOptions, rateLimitIP, handleError, validateInput } from "./lib/middleware.js";
 
 export const config = {
-  runtime: "nodejs"
+  runtime: "nodejs",
+  maxDuration: 10
 };
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  
-  if (req.method === "OPTIONS") {
-    return res.status(200).end();
-  }
+  corsHeaders(res);
+
+  if (handleOptions(req, res)) return;
+  if (!rateLimitIP(req, res)) return;
 
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -19,20 +18,16 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { query, lang, thinkMode } = req.body || {};
-    
-    if (!query) {
-      return res.status(400).json({ error: "query parameter is required" });
-    }
+    const { query, lang = "EN", thinkMode = false } = req.body || {};
 
-    if (!getAIResponse) {
-      return res.status(503).json({ error: "AI service unavailable" });
+    const errors = validateInput({ query }, ["query"]);
+    if (errors) {
+      return res.status(400).json({ error: "Validation failed", details: errors });
     }
 
     const result = await getAIResponse({ query, lang, thinkMode });
-    return res.status(200).json(result);
+    res.status(200).json(result);
   } catch (error) {
-    console.error("Assistant error:", error);
-    return res.status(500).json({ error: "AI assistant request failed", details: error.message });
+    handleError(res, error, "AI assistant request failed");
   }
 }

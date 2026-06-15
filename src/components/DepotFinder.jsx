@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { Phone, Clock, Navigation } from "lucide-react";
 import { useTranslation } from "../i18n";
-import KSRTCMap from "./KSRTCMap";
+import KSRTCMap, { DEFAULT_CENTER } from "./KSRTCMap";
 import { DEPOT_LIST } from "../data/depots";
 import { computeDistance } from "../hooks/useKSRTCTracker";
+import LocationSelector from "./LocationSelector";
 
 export default function DepotFinder() {
   const { t } = useTranslation();
@@ -28,10 +29,11 @@ export default function DepotFinder() {
     };
 
     const handleLocationError = () => {
-      // Fallback user location: Ernakulam city centre
-      const uCoords = { lat: 9.9312, lng: 76.2673 };
-      setUserLocation(uCoords);
-      calculateNearest(uCoords);
+      // Leave userLocation null and show the selector in the UI
+      setUserLocation(null);
+      setNearestDepots([]);
+      setLoading(false);
+      setLocationStatus('denied');
     };
 
     if (navigator.geolocation) {
@@ -40,6 +42,41 @@ export default function DepotFinder() {
       handleLocationError();
     }
   }, []);
+
+  const handleSelectLocation = async (coords, label) => {
+    if (!coords) {
+      setLocationStatus('detecting');
+      return;
+    }
+    setUserLocation(coords);
+    calculateNearest(coords);
+    setLocationStatus('ready');
+  };
+
+  const handleRetryGeo = () => {
+    setLocationStatus('detecting');
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition((p) => {
+      const uCoords = { lat: p.coords.latitude, lng: p.coords.longitude };
+      setUserLocation(uCoords);
+      calculateNearest(uCoords);
+      setLocationStatus('ready');
+    }, () => setLocationStatus('denied'));
+  };
+
+  const handleUseIP = async () => {
+    try {
+      const res = await fetch('https://ipapi.co/json/');
+      const data = await res.json();
+      if (data.latitude && data.longitude) {
+        const coords = { lat: data.latitude, lng: data.longitude };
+        setUserLocation(coords);
+        calculateNearest(coords);
+        setLocationStatus('ready');
+      }
+    } catch (e) {
+      console.warn('IP lookup failed', e);
+    }
+  };
 
   const calculateNearest = (uCoords) => {
     setLoading(true);
@@ -83,6 +120,9 @@ export default function DepotFinder() {
         depots={DEPOT_LIST}
         highlightedDepotIds={nearestDepots.map(d => d.id)}
       />
+      {(!userLocation || locationStatus === 'denied') && (
+        <LocationSelector onSelect={handleSelectLocation} onRetryGeolocation={handleRetryGeo} onUseIP={handleUseIP} />
+      )}
 
       {/* Ranked Depots list */}
       <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -151,5 +191,3 @@ export default function DepotFinder() {
     </div>
   );
 }
-
-const DEFAULT_CENTER = { lat: 10.8505, lng: 76.2711 };

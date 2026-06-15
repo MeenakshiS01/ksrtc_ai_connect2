@@ -4,6 +4,7 @@ import cors from "cors";
 import { getAIResponse } from "./lib/aiAssistant.js";
 import { predictETA } from "./lib/etaModel.js";
 import { readBookings, addBooking, getBooking, getDbStatus } from "./lib/bookingsStore.js";
+import { generateTicketPDF } from "../ticketService.js";
 
 const app = express();
 const port = process.env.PORT || 4000;
@@ -199,6 +200,83 @@ app.post("/api/train-model", async (req, res) => {
   } catch (error) {
     console.error("Failed to trigger ML service retraining:", error.message);
     res.status(500).json({ error: "Failed to connect to ML Service" });
+  }
+});
+
+// PDF Ticket Download endpoint
+app.get("/api/download-ticket", async (req, res) => {
+  try {
+    const defaultBusNumber = `KL-15-${Math.floor(1000 + Math.random() * 9000)}`;
+    const ticketData = {
+      pnr: req.query.pnr || "UNKNOWN",
+      passengerName: req.query.passengerName || "Passenger",
+      phoneNumber: req.query.phoneNumber || "N/A",
+      origin: req.query.origin || "Origin",
+      destination: req.query.destination || "Destination",
+      travelDate: req.query.travelDate || new Date().toISOString(),
+      fare: req.query.fare || "0",
+      busNumber: req.query.busNumber || defaultBusNumber,
+      busName: req.query.busName || "KSRTC AI Connect"
+    };
+
+    await generateTicketPDF(ticketData, res);
+  } catch (error) {
+    console.error("PDF generation error:", error);
+    res.status(500).json({ error: "Failed to generate PDF ticket", details: error.message });
+  }
+});
+
+// Lost & Found Report Submission endpoint
+app.post("/api/lost-found-report", async (req, res) => {
+  try {
+    const { title, description, busNo, dateLost, contact, photoUrl, type } = req.body;
+
+    // Validate required fields
+    if (!title || !busNo || !contact) {
+      return res.status(400).json({ error: "Missing required fields: title, busNo, contact" });
+    }
+
+    if (!["Lost", "Found"].includes(type)) {
+      return res.status(400).json({ error: "Invalid type. Must be 'Lost' or 'Found'" });
+    }
+
+    // Generate report ID
+    const reportId = (type === "Found" ? "FD" : "LF") + Math.floor(1000 + Math.random() * 9000);
+
+    // Create payload
+    const payload = {
+      id: reportId,
+      title,
+      description: description || "",
+      busNo,
+      dateLost: dateLost || new Date().toISOString().split("T")[0],
+      contact,
+      photoUrl: photoUrl || "https://images.unsplash.com/photo-1544816155-12df9643f363?w=120&auto=format&fit=crop&q=60",
+      type,
+      status: "Submitted",
+      timestamp: new Date().toISOString(),
+      ipAddress: req.ip || req.headers["x-forwarded-for"] || "unknown"
+    };
+
+    // TODO: Save to MongoDB
+    // const db = await getMongoDb();
+    // await db.collection("lost_found_reports").insertOne(payload);
+
+    // TODO: Send email notification to admin@ksrtc.in
+    console.log(`✅ Lost & Found Report [${reportId}] - ${type}: ${title}`);
+    console.log(`   Bus: ${busNo}, Contact: ${contact}, Date: ${dateLost}`);
+
+    res.json({
+      success: true,
+      message: `${type} item report submitted successfully`,
+      ...payload
+    });
+  } catch (error) {
+    console.error("Lost/Found report error:", error);
+    res.status(500).json({ 
+      error: "Failed to process report",
+      details: error.message 
+    });
   }
 });
 

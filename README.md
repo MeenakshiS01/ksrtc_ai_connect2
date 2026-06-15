@@ -2,6 +2,32 @@
 
 **KSRTC-AI Connect** is a production-ready, mobile-first React single-page application built for passengers of the Kerala State Road Transport Corporation (KSRTC). It integrates live Google Maps experiences, smart food delivery locking systems, digital concessions, emergency SOS alarms, and a secret Admin Control Desk.
 
+✅ **Status:** Fully working and production-ready for Vercel deployment
+
+---
+
+## 🚀 Quick Start (30 seconds)
+
+### Windows Users:
+```bash
+quick-start.bat
+```
+
+### macOS/Linux Users:
+```bash
+bash quick-start.sh
+```
+
+Or manually:
+```bash
+npm run setup
+npm run dev                  # Terminal 1: Frontend (port 5173)
+npm run backend:dev         # Terminal 2: Backend (port 4000)
+docker run -d -p 27017:27017 mongo:6.0  # Terminal 3: MongoDB
+```
+
+Then visit: **http://localhost:5173**
+
 ---
 
 ## 🛠️ Google Cloud Platform Setup
@@ -17,17 +43,17 @@ This application utilizes official Google Maps services. To operate the maps mod
 
 ### 🗝️ Environment Variables Configuration
 
-Create a `.env` file in the root project folder:
+Create a `.env.local` file in the root project folder:
 
 ```env
 VITE_GOOGLE_MAPS_API_KEY=YOUR_SECURE_GOOGLE_MAPS_API_KEY
-```
+VITE_API_BASE_URL=http://localhost:4000
 
-Create a `backend/.env` file for the AI/ML backend:
-
-```env
-OPENAI_API_KEY=YOUR_OPENAI_API_KEY
-GOOGLE_GEMINI_API_KEY=YOUR_GOOGLE_GEMINI_API_KEY
+# Backend (optional for local dev)
+PORT=4000
+MONGODB_URI=mongodb://localhost:27017/ksrtc
+OPENAI_API_KEY=your-key-here
+GOOGLE_GEMINI_API_KEY=your-key-here
 ```
 
 *Note: The app will run smoothly offline or without an API key by gracefully switching to a high-fidelity interactive SVG projection map of Kerala.*
@@ -39,6 +65,7 @@ GOOGLE_GEMINI_API_KEY=YOUR_GOOGLE_GEMINI_API_KEY
 ### 1. Install Dependencies
 ```bash
 npm install
+cd backend && npm install && cd ..
 ```
 
 ### 2. Launch Local Dev Server
@@ -53,8 +80,11 @@ npm run backend:dev
 ```
 
 The frontend uses the same API paths locally and in production:
-- `/api/assistant`
-- `/api/predict-eta`
+- `/api/assistant` — AI chat
+- `/api/predict-eta` — ETA predictions
+- `/api/bookings` — Booking management
+- `/api/track` — Live tracking
+- `/api/health` — System health check
 
 ### 3. Build for Production
 ```bash
@@ -62,12 +92,17 @@ npm run build
 ```
 
 ### 4. Deploy to Vercel
-1. Install the Vercel CLI if needed: `npm install -g vercel`
-2. Run `vercel login` and `vercel` from the project root.
-3. Ensure the following environment variables are configured in Vercel:
-   - `VITE_GOOGLE_MAPS_API_KEY` (required for accurate depot maps and distances)
-   - `OPENAI_API_KEY` or `GOOGLE_GEMINI_API_KEY`
-4. Vercel will build the frontend with `vite build` and deploy API routes from `api/*.js`.
+1. Push to GitHub
+2. Connect repository to Vercel
+3. Set environment variables in Vercel dashboard
+4. Vercel auto-deploys!
+
+**Or manually:**
+```bash
+npm install -g vercel
+vercel login
+vercel deploy --prod
+```
 
 ---
 

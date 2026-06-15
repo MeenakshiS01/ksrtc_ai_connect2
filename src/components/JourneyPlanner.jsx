@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Search, MapPin, Calendar, Users, ShieldAlert, Award, Clock } from "lucide-react";
+import QRCode from "qrcode";
 import { DEPOT_LIST } from "../data/depots";
 import { FLEET_TYPES } from "../data/fleet";
 import { useTranslation } from "../i18n";
 import KSRTCMap from "./KSRTCMap";
 import { useDirectionsRoute } from "../hooks/useDirectionsRoute";
+import { formatIST } from "../lib/time";
+import LocationSelector from "./LocationSelector";
 
 const calculateDistanceKm = (o, d) => {
   if (!o || !d) return 0;
@@ -175,10 +178,11 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     };
 
     const handleLocationError = () => {
-      const fallback = { lat: 9.9816, lng: 76.2998 };
-      setUserLocation(fallback);
-      setLocationStatus("fallback");
-      loadNearby(fallback);
+      // Do not assume a default city when user denies or geolocation fails.
+      // Leave `userLocation` null so the UI shows a neutral state instead
+      // of always claiming "Kochi". Mark location status as denied/fallback.
+      setUserLocation(null);
+      setLocationStatus("denied");
     };
 
     if (navigator.geolocation) {
@@ -187,6 +191,41 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
       handleLocationError();
     }
   }, []);
+
+  const handleSelectLocation = async (coords, label) => {
+    if (!coords) {
+      setLocationStatus('detecting');
+      return;
+    }
+    setUserLocation(coords);
+    loadNearby(coords);
+    setLocationStatus('ready');
+  };
+
+  const handleRetryGeo = () => {
+    setLocationStatus('detecting');
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition((p) => {
+      const coords = { lat: p.coords.latitude, lng: p.coords.longitude };
+      setUserLocation(coords);
+      loadNearby(coords);
+      setLocationStatus('ready');
+    }, () => setLocationStatus('denied'));
+  };
+
+  const handleUseIP = async () => {
+    try {
+      const res = await fetch('https://ipapi.co/json/');
+      const data = await res.json();
+      if (data.latitude && data.longitude) {
+        const coords = { lat: data.latitude, lng: data.longitude };
+        setUserLocation(coords);
+        loadNearby(coords);
+        setLocationStatus('ready');
+      }
+    } catch (e) {
+      console.warn('IP lookup failed', e);
+    }
+  };
 
   const [buses, setBuses] = useState([]);
   const [searched, setSearched] = useState(false);
@@ -222,6 +261,15 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
   const [passengerGender, setPassengerGender] = useState("Male");
   const [concessionType, setConcessionType] = useState("None"); // None, School (75%), College (50%), BPL (100%)
   const [generatedTicket, setGeneratedTicket] = useState(null);
+  const [qrCodeUrl, setQrCodeUrl] = useState("");
+
+  useEffect(() => {
+    if (generatedTicket?.pnr) {
+      QRCode.toDataURL(`PNR:${generatedTicket.pnr}`, { width: 150, margin: 1 })
+        .then(setQrCodeUrl)
+        .catch(console.error);
+    }
+  }, [generatedTicket?.pnr]);
   const [passengerDisabled, setPassengerDisabled] = useState(false);
   const [showWaitlistModal, setShowWaitlistModal] = useState(false);
   const [waitlistedBus, setWaitlistedBus] = useState(null);
@@ -256,13 +304,38 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
   // Auto-complete suggestion lists
   const originSuggestions = DEPOT_LIST.filter(d =>
     d.name.toLowerCase().includes(originText.toLowerCase()) ||
-    d.nameMl.includes(originText)
+    (d.nameMl || "").toLowerCase().includes(originText.toLowerCase())
   ).slice(0, 5);
 
   const destSuggestions = DEPOT_LIST.filter(d =>
     d.name.toLowerCase().includes(destText.toLowerCase()) ||
-    d.nameMl.includes(destText)
+    (d.nameMl || "").toLowerCase().includes(destText.toLowerCase())
   ).slice(0, 5);
+
+  const findDepotByDisplayName = (text) => {
+    if (!text) return null;
+    const normalized = text.trim().toLowerCase();
+    // 1. Exact match
+    const exact = DEPOT_LIST.find(d =>
+      d.name.toLowerCase() === normalized ||
+      (d.nameMl || "").toLowerCase() === normalized ||
+      (d.nameHi || "").toLowerCase() === normalized ||
+      (d.nameTa || "").toLowerCase() === normalized ||
+      (d.nameBn || "").toLowerCase() === normalized
+    );
+    if (exact) return exact;
+    // 2. Starts-with match (handles "Ernakulam" when list has "Ernakulam KSRTC")
+    const starts = DEPOT_LIST.find(d =>
+      d.name.toLowerCase().startsWith(normalized) ||
+      (d.nameMl || "").toLowerCase().startsWith(normalized)
+    );
+    if (starts) return starts;
+    // 3. Contains match (partial typing)
+    return DEPOT_LIST.find(d =>
+      d.name.toLowerCase().includes(normalized) ||
+      (d.nameMl || "").toLowerCase().includes(normalized)
+    ) || null;
+  };
 
   // Determine Peak / Normal / Off-peak pricing multiplier
   // Off-peak: Tue/Wed (0.85x), Peak: Sat/Sun (1.20x), Normal: Mon/Thu/Fri (1.00x)
@@ -277,76 +350,37 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
 
   const handleSearch = (e) => {
     e.preventDefault();
-    if (!origin || !destination) return;
+    console.log("🔍 [Search] Triggered - origin:", origin?.name, "dest:", destination?.name);
 
-    // Lock the search start to the current IST time when searching for today,
-    // otherwise use the selected searchTime for future dates.
-    const currentSearchStart = isSameDate(searchDate)
-      ? getNowMinutes()
-      : parseTimeToMinutes(searchTime);
-    searchStartMinutesRef.current = currentSearchStart;
+    let routeOrigin = origin;
+    let routeDestination = destination;
 
-    const routeDistance = distanceKm || calculateDistanceKm(origin, destination);
-    const routeDuration = durationMin || Math.round((routeDistance / 55) * 60);
-    const searchStart = getSearchStartMinutes();
-
-    const formatTime = (totalMinutes) => {
-      const dayMinutes = 24 * 60;
-      const normalized = ((totalMinutes % dayMinutes) + dayMinutes) % dayMinutes;
-      const hh = String(Math.floor(normalized / 60)).padStart(2, "0");
-      const mm = String(normalized % 60).padStart(2, "0");
-      return `${hh}:${mm}`;
-    };
-
-    // Filter fleet types into matching simulated buses
-    const availableBuses = FLEET_TYPES.map((fleet, idx) => {
-      const speed = (fleet.speedMin + fleet.speedMax) / 2;
-      const durationHours = routeDistance / speed;
-      const durationMinutes = Math.round(durationHours * 60);
-      const rawBase = fleet.isFlat ? fleet.flatFare : routeDistance * fleet.ratePerKm;
-      const baseFare = fleet.isFlat ? fleet.flatFare : Math.max(rawBase, fleet.minFare || 10);
-      const flexiFare = fleet.isFlat ? fleet.flatFare : baseFare * farePolicy.multiplier;
-      const totalFare = flexiFare * 1.05; // 5% Cess
-
-      const offsetMinutes = idx * 45 + (idx % 2 === 0 ? 0 : 12);
-      const departMinutes = searchStart + offsetMinutes;
-      const depTime = formatTime(departMinutes);
-      const arrTime = formatTime(departMinutes + durationMinutes);
-
-      const seatsAvailable = idx === 1 ? 0 : Math.max(0, Math.floor(Math.random() * 15) + 5);
-      const isSurge = seatsAvailable > 0 && seatsAvailable < 8;
-      const finalFare = isSurge ? totalFare * 1.15 : totalFare;
-
-      return {
-        id: `bus-${fleet.id}-${idx}`,
-        fleet,
-        depTime,
-        arrTime,
-        fare: Math.round(finalFare),
-        baseFare: Math.round(baseFare),
-        duration: durationMinutes,
-        seatsAvailable,
-        isSurge,
-        busNumber: `KL-15-SW-${1000 + idx}`,
-        co2Saved: parseFloat((routeDistance * 0.12).toFixed(1)),
-        routeDistanceKm: parseFloat(routeDistance.toFixed(1)),
-        routeDurationMin: routeDuration,
-        waypoints: waypoints && waypoints.length > 0 ? waypoints : generateRouteWaypoints(origin, destination)
-      };
-    });
-
-    setBuses(availableBuses);
-    setSearched(true);
-    setBookingStep("search");
-
-    // Save to search history
-    if (origin && destination) {
-      const entry = { origin: origin.name, destination: destination.name, timestamp: Date.now() };
-      const existing = JSON.parse(localStorage.getItem("ksrtc_search_history") || "[]");
-      const deduped = [entry, ...existing.filter(e => !(e.origin === entry.origin && e.destination === entry.destination))].slice(0, 5);
-      localStorage.setItem("ksrtc_search_history", JSON.stringify(deduped));
-      setSearchHistory(deduped);
+    if (!routeOrigin && originText) {
+      const matchedOrigin = findDepotByDisplayName(originText);
+      if (matchedOrigin) {
+        routeOrigin = matchedOrigin;
+        setOrigin(matchedOrigin);
+        setOriginText(matchedOrigin.name);
+      }
     }
+
+    if (!routeDestination && destText) {
+      const matchedDest = findDepotByDisplayName(destText);
+      if (matchedDest) {
+        routeDestination = matchedDest;
+        setDestination(matchedDest);
+        setDestText(matchedDest.name);
+      }
+    }
+
+    if (!routeOrigin || !routeDestination) {
+      setSearchError("Please select a valid origin and destination from the suggestions list.");
+      console.warn("❌ [Search] Missing origin or destination");
+      return;
+    }
+    setSearchError(null);
+    // Delegate to performSearch which handles the full bus-generation logic
+    performSearch(routeOrigin, routeDestination);
   };
 
   useEffect(() => {
@@ -362,12 +396,20 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
           setOriginText(matchedOrigin.name);
           setDestination(matchedDest);
           setDestText(matchedDest.name);
+          // Close any open suggestion dropdowns
+          setShowOriginSuggestions(false);
+          setShowDestSuggestions(false);
           localStorage.removeItem("ksrtc_nlp_prefill");
 
           if (autoSearch) {
+            // Directly trigger search after state update — avoids stale closure
             setTimeout(() => {
+              const mockEvent = { preventDefault: () => {} };
+              // Build a self-contained search with the matched depots
               setSearchTrigger(prev => prev + 1);
-            }, 150);
+              // Store refs for the trigger useEffect to pick up
+              pendingAutoSearchRef.current = { origin: matchedOrigin, destination: matchedDest };
+            }, 200);
           }
         }
       } catch (e) {
@@ -376,11 +418,89 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     }
   }, [activeTab]);
 
-  useEffect(() => {
-    if (searchTrigger > 0 && origin && destination) {
-      const mockEvent = { preventDefault: () => { } };
-      handleSearch(mockEvent);
+  // Ref to hold auto-search depots so trigger effect doesn't use stale closure
+  const pendingAutoSearchRef = React.useRef(null);
+
+  // Core search function that accepts depot objects directly — avoids stale closure
+  const performSearch = React.useCallback((routeOrigin, routeDestination) => {
+    if (!routeOrigin || !routeDestination) return;
+    if (routeOrigin.id === routeDestination.id) {
+      alert("Please choose a different destination than the origin.");
+      return;
     }
+    try {
+      const currentSearchStart = isSameDate(searchDate) ? getNowMinutes() : parseTimeToMinutes(searchTime);
+      searchStartMinutesRef.current = currentSearchStart;
+      const routeDistance = distanceKm || calculateDistanceKm(routeOrigin, routeDestination);
+      const routeDuration = durationMin || Math.round((routeDistance / 55) * 60);
+      const searchStart = Math.max(currentSearchStart, parseTimeToMinutes(searchTime));
+
+      const formatTime = (totalMinutes) => {
+        const dayMinutes = 24 * 60;
+        const normalized = ((totalMinutes % dayMinutes) + dayMinutes) % dayMinutes;
+        const hh = String(Math.floor(normalized / 60)).padStart(2, "0");
+        const mm = String(normalized % 60).padStart(2, "0");
+        return `${hh}:${mm}`;
+      };
+
+      const availableBuses = FLEET_TYPES.map((fleet, idx) => {
+        const speed = (fleet.speedMin + fleet.speedMax) / 2;
+        const durationHours = routeDistance / speed;
+        const durationMinutes = Math.round(durationHours * 60);
+        const rawBase = fleet.isFlat ? fleet.flatFare : routeDistance * fleet.ratePerKm;
+        const baseFare = fleet.isFlat ? fleet.flatFare : Math.max(rawBase, fleet.minFare || 10);
+        const flexiFare = fleet.isFlat ? fleet.flatFare : baseFare * farePolicy.multiplier;
+        const totalFare = flexiFare * 1.05;
+        const offsetMinutes = idx * 45 + (idx % 2 === 0 ? 0 : 12);
+        const departMinutes = searchStart + offsetMinutes;
+        const seatsAvailable = idx === 1 ? 0 : Math.max(0, Math.floor(Math.random() * 15) + 5);
+        const isSurge = seatsAvailable > 0 && seatsAvailable < 8;
+        const finalFare = isSurge ? totalFare * 1.15 : totalFare;
+        return {
+          id: `bus-${fleet.id}-${idx}`,
+          fleet,
+          depTime: formatTime(departMinutes),
+          arrTime: formatTime(departMinutes + durationMinutes),
+          fare: Math.round(finalFare),
+          baseFare: Math.round(baseFare),
+          duration: durationMinutes,
+          seatsAvailable,
+          isSurge,
+          busNumber: `KL-15-${fleet.swift ? "SW" : "N"}-${1000 + idx}`,
+          co2Saved: parseFloat((routeDistance * 0.12).toFixed(1)),
+          routeDistanceKm: parseFloat(routeDistance.toFixed(1)),
+          routeDurationMin: routeDuration
+        };
+      });
+
+      setBuses(availableBuses);
+      setSearched(true);
+      setBookingStep("search");
+      setSelectedBus(null);
+      setSearchError(null);
+
+      const historyEntry = { origin: routeOrigin.name, destination: routeDestination.name, date: searchDate };
+      setSearchHistory(prev => {
+        const filtered = prev.filter(h => !(h.origin === historyEntry.origin && h.destination === historyEntry.destination));
+        return [historyEntry, ...filtered].slice(0, 5);
+      });
+    } catch (err) {
+      console.error("Search error:", err);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchDate, searchTime, farePolicy, distanceKm, durationMin]);
+
+  useEffect(() => {
+    if (searchTrigger > 0) {
+      const pending = pendingAutoSearchRef.current;
+      if (pending) {
+        pendingAutoSearchRef.current = null;
+        performSearch(pending.origin, pending.destination);
+      } else if (origin && destination) {
+        performSearch(origin, destination);
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchTrigger]);
 
   // Seat Hold Timer logic
@@ -430,9 +550,29 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     setBookingStep("details");
   };
 
+  // Search error state (shown when origin/destination text can't be matched)
+  const [searchError, setSearchError] = useState(null);
+
   const handleBookSubmit = async (e) => {
     e.preventDefault();
-    if (!passengerName || !passengerAge || !passengerPhone || passengerPhone.length !== 10) return;
+
+    const ticketOrigin = origin || findDepotByDisplayName(originText);
+    const ticketDestination = destination || findDepotByDisplayName(destText);
+
+    if (!ticketOrigin || !ticketDestination) {
+      alert("Please select both origin and destination before booking.");
+      return;
+    }
+
+    if (ticketOrigin.id === ticketDestination.id) {
+      alert("Origin and destination cannot be the same.");
+      return;
+    }
+
+    if (!passengerName || !passengerAge || !passengerPhone || passengerPhone.length !== 10) {
+      alert("Please complete the passenger details with a valid 10-digit mobile number.");
+      return;
+    }
 
     // Respect seat reservations rules
     const ladiesSeats = [5, 6, 9, 10, 13, 14];
@@ -487,15 +627,28 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     const pnr = "KL" + Math.floor(10000000 + Math.random() * 90000000);
 
     try {
-      // 1. Create Razorpay order
-      const response = await fetch('/api/create-order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amount: finalAmount, receiptId: pnr, phoneNumber: passengerPhone
-        })
-      });
-      const order = await response.json();
+      // 1. Create Razorpay order — with inline mock fallback when backend is unreachable
+      let order;
+      try {
+        const response = await fetch('/api/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            amount: finalAmount, receiptId: pnr, phoneNumber: passengerPhone
+          })
+        });
+        if (!response.ok) throw new Error(`API ${response.status}`);
+        order = await response.json();
+      } catch (apiErr) {
+        console.warn("Backend unavailable, using inline mock order:", apiErr.message);
+        // Inline mock order — works without backend server
+        order = {
+          id: `order_mock_${Math.random().toString(36).substring(2, 11)}`,
+          amount: finalAmount * 100,
+          currency: "INR",
+          is_mock: true
+        };
+      }
 
       if (!order.id) {
         alert("Failed to initialize payment gateway.");
@@ -503,8 +656,9 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
       }
 
       // 2. Open Razorpay Checkout or mock payment for prototype
+      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID || 'rzp_test_mock_key';
       const options = {
-        key: 'rzp_test_mock_key', // Mock key for prototype
+        key: razorpayKey,
         amount: order.amount,
         currency: order.currency,
         name: "KSRTC AI Connect",
@@ -512,35 +666,36 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
         order_id: order.id,
         handler: async function (paymentResponse) {
           try {
-            // 3. Verify Payment Signature
-            const verifyRes = await fetch('/api/verify-payment', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                orderId: paymentResponse.razorpay_order_id,
-                paymentId: paymentResponse.razorpay_payment_id,
-                signature: paymentResponse.razorpay_signature
-              })
-            });
-            const verifyData = await verifyRes.json();
-
-            if (!verifyRes.ok || !verifyData.success) {
-              alert("Payment verification failed. Please contact support.");
-              return;
+            // 3. Verify Payment Signature — skip for mock payments
+            if (!paymentResponse.razorpay_payment_id?.startsWith("pay_mock")) {
+              const verifyRes = await fetch('/api/verify-payment', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  orderId: paymentResponse.razorpay_order_id,
+                  paymentId: paymentResponse.razorpay_payment_id,
+                  signature: paymentResponse.razorpay_signature
+                })
+              });
+              const verifyData = await verifyRes.json();
+              if (!verifyRes.ok || !verifyData.success) {
+                alert("Payment verification failed. Please contact support.");
+                return;
+              }
             }
 
             // --- Payment Verified, Proceed to Ticket Generation ---
             // Construct ticket object
             const ticketObj = {
               pnr,
-              origin: origin.name,
-              originMl: origin.nameMl,
-              originLat: origin.lat,
-              originLng: origin.lng,
-              destination: destination.name,
-              destinationMl: destination.nameMl,
-              destinationLat: destination.lat,
-              destinationLng: destination.lng,
+              origin: ticketOrigin.name,
+              originMl: ticketOrigin.nameMl,
+              originLat: ticketOrigin.lat,
+              originLng: ticketOrigin.lng,
+              destination: ticketDestination.name,
+              destinationMl: ticketDestination.nameMl,
+              destinationLat: ticketDestination.lat,
+              destinationLng: ticketDestination.lng,
               busName: selectedBus.fleet.name,
               busId: selectedBus.id,
               busNumber: selectedBus.busNumber || `KL-15-SW-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -554,10 +709,10 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
               date: searchDate,
               time: selectedBus.depTime,
               arrTime: selectedBus.arrTime,
-              routeDistanceKm: distanceKm || calculateDistanceKm(origin, destination),
-              routeDurationMin: durationMin || Math.round(((distanceKm || calculateDistanceKm(origin, destination)) / 55) * 60),
+              routeDistanceKm: distanceKm || calculateDistanceKm(ticketOrigin, ticketDestination),
+              routeDurationMin: durationMin || Math.round(((distanceKm || calculateDistanceKm(ticketOrigin, ticketDestination)) / 55) * 60),
               routePolyline: routePolyline || [],
-              waypoints: waypoints && waypoints.length > 0 ? waypoints : [origin, destination],
+              waypoints: waypoints && waypoints.length > 0 ? waypoints : [ticketOrigin, ticketDestination],
               speed: (selectedBus.fleet.speedMin + selectedBus.fleet.speedMax) / 2,
               co2Saved: parseFloat((selectedBus.co2Saved * selectedSeats.length).toFixed(1)),
               paymentId: paymentResponse.razorpay_payment_id
@@ -572,13 +727,13 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
             const manifest = JSON.parse(localStorage.getItem("ksrtc_manifest") || "[]");
             manifest.unshift({
               pnr,
-              route: `${origin.name} → ${destination.name}`,
+              route: `${ticketOrigin.name} → ${ticketDestination.name}`,
               bus: selectedBus.fleet.name,
               seats: selectedSeats.join(", "),
               passenger: passengerName,
               phone: passengerPhone,
               fare: finalAmount,
-              timestamp: new Date().toLocaleString()
+              timestamp: new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })
             });
             localStorage.setItem("ksrtc_manifest", JSON.stringify(manifest));
 
@@ -613,21 +768,15 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
             razorpay_signature: "mock_signature"
           });
         }, 1500);
-      } else if (window.Razorpay) {
+      } else if (!window.Razorpay) {
+        alert("Razorpay checkout did not load. Please refresh the page and try again.");
+        return;
+      } else {
         const rzp = new window.Razorpay(options);
         rzp.on('payment.failed', function (response) {
           alert("Payment failed: " + response.error.description);
         });
         rzp.open();
-      } else {
-        console.warn("Razorpay library not loaded. Bypassing and simulating mock payment...");
-        setTimeout(() => {
-          options.handler({
-            razorpay_order_id: order.id,
-            razorpay_payment_id: `pay_mock_${Math.random().toString(36).substring(2, 11)}`,
-            razorpay_signature: "mock_signature"
-          });
-        }, 1500);
       }
     } catch (error) {
       console.error("Order creation failed", error);
@@ -681,11 +830,6 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     setWaitlistedBus(null);
   };
 
-  const getQRDataUrl = (pnr) => {
-    // Generate SVG QR representation directly in React
-    return `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=PNR:${pnr}`;
-  };
-
   return (
     <div style={{ padding: "16px", overflowY: "auto", flex: 1, paddingBottom: "max(16px, env(safe-area-inset-bottom))" }} className="elephant-watermark-container">
       {bookingStep === "search" && (
@@ -716,7 +860,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
               KERALA STATE TRANSPORT
             </div>
             <div className="display-title" style={{ marginTop: "4px" }}>
-              {lang === "ML" ? "എവിടെ പോകണം?" : "Where to?"}
+              {t("where_to")}
             </div>
           </div>
 
@@ -967,6 +1111,24 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                   <Search size={16} />
                   {t("search_buses")}
                 </button>
+
+                {/* Search Error Banner */}
+                {searchError && (
+                  <div style={{
+                    marginTop: "10px",
+                    padding: "10px 14px",
+                    borderRadius: "10px",
+                    backgroundColor: "rgba(198,40,40,0.08)",
+                    border: "1px solid rgba(198,40,40,0.25)",
+                    fontSize: "12px",
+                    color: "var(--ksrtc-red)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px"
+                  }}>
+                    ⚠️ {searchError}
+                  </div>
+                )}
               </form>
             </div>
           </div>
@@ -1110,7 +1272,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
 
           {/* Bus Results List */}
           {searched && (
-            <div style={{ marginTop: "16px", display: "flex", flexDirection: "column", gap: "12px" }}>
+            <div style={{ marginTop: "16px", display: "flex", flexDirection: "column", gap: "12px", minHeight: "100px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "0.5px solid var(--border)", paddingBottom: "8px" }}>
                 <h3 className="section-title" style={{ fontSize: "14px" }}>{t("available_fleet_schedules")}</h3>
                 <div style={{ display: "flex", gap: "5px" }}>
@@ -1193,7 +1355,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                     {/* Row 2: Route times */}
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <div style={{ textAlign: "left" }}>
-                        <div style={{ fontSize: "14px", fontWeight: 500, color: "var(--text-primary)" }}>{origin.name}</div>
+                        <div style={{ fontSize: "14px", fontWeight: 500, color: "var(--text-primary)" }}>{origin?.name ?? "Origin"}</div>
                         <div className="font-mono" style={{ fontSize: "12px", color: "var(--ksrtc-red)", marginTop: "2px" }}>{bus.depTime}</div>
                       </div>
 
@@ -1205,7 +1367,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                       </div>
 
                       <div style={{ textAlign: "right" }}>
-                        <div style={{ fontSize: "14px", fontWeight: 500, color: "var(--text-primary)" }}>{destination.name}</div>
+                        <div style={{ fontSize: "14px", fontWeight: 500, color: "var(--text-primary)" }}>{destination?.name ?? "Destination"}</div>
                         <div className="font-mono" style={{ fontSize: "12px", color: "var(--ksrtc-red)", marginTop: "2px" }}>{bus.arrTime}</div>
                       </div>
                     </div>
@@ -1333,6 +1495,10 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
             </div>
           )}
         </>
+      )}
+
+      {(!userLocation || locationStatus === 'denied') && (
+        <LocationSelector onSelect={handleSelectLocation} onRetryGeolocation={handleRetryGeo} onUseIP={handleUseIP} />
       )}
 
       {bookingStep === "seats" && selectedBus && (
@@ -1773,7 +1939,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
             <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
               {/* QR Code */}
               <div style={{ flexShrink: 0, border: "1px solid var(--border)", padding: "4px", borderRadius: "8px", backgroundColor: "#ffffff" }}>
-                <img src={getQRDataUrl(generatedTicket.pnr)} alt="Ticket QR Code" style={{ width: "100px", height: "100px", display: "block" }} />
+                <img src={qrCodeUrl} alt="Ticket QR Code" style={{ width: "100px", height: "100px", display: "block" }} />
               </div>
 
               {/* Details */}
@@ -1845,18 +2011,67 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                 Share Pass
               </button>
               <button className="btn-primary" style={{ flex: "1 1 calc(50% - 4px)", height: "40px", fontSize: "12px", display: "flex", alignItems: "center", justifyContent: "center", gap: "4px" }} onClick={() => {
-                const qs = new URLSearchParams({
-                  pnr: generatedTicket.pnr,
-                  passengerName: generatedTicket.passenger,
-                  phoneNumber: generatedTicket.phone || "N/A",
-                  origin: generatedTicket.origin,
-                  destination: generatedTicket.destination,
-                  travelDate: generatedTicket.date,
-                  fare: generatedTicket.fare,
-                  busName: generatedTicket.busName,
-                  busNumber: generatedTicket.busNumber || `KL-15-SW-${Math.floor(1000 + Math.random() * 9000)}`
-                }).toString();
-                window.open(`/api/download-ticket?${qs}`, "_blank");
+                const ticket = generatedTicket;
+                const printWin = window.open("", "_blank");
+                if (!printWin) { alert("Please allow popups to download PDF"); return; }
+                printWin.document.write(`<!DOCTYPE html><html><head><title>KSRTC Ticket ${ticket.pnr}</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap');
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Inter',sans-serif;background:#f5f5f5;display:flex;justify-content:center;padding:40px 20px}
+  .ticket{background:#fff;width:500px;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.12)}
+  .header{background:#C62828;color:#fff;padding:24px;text-align:center}
+  .header h1{font-size:18px;font-weight:900;letter-spacing:0.1em}
+  .header p{font-size:11px;margin-top:4px;opacity:0.85;letter-spacing:0.15em}
+  .body{padding:24px}
+  .route{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:20px;padding-bottom:16px;border-bottom:1px dashed #ddd}
+  .route .city{font-size:16px;font-weight:700;text-transform:uppercase}
+  .route .arrow{font-size:20px;color:#C62828}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px;margin-bottom:20px}
+  .field label{font-size:9px;color:#999;letter-spacing:0.08em;text-transform:uppercase;display:block;margin-bottom:2px}
+  .field value{font-size:13px;font-weight:600;color:#222;display:block}
+  .qr-section{text-align:center;padding:20px;border-top:1px dashed #ddd;margin-top:8px}
+  .qr-section img{width:120px;height:120px}
+  .qr-section .pnr{font-size:15px;font-weight:900;color:#C62828;margin-top:8px}
+  .eco{background:#E8F5E9;color:#2E7D32;text-align:center;padding:10px;font-size:11px;font-weight:600;border-radius:8px;margin-top:12px}
+  .footer{background:#fafafa;text-align:center;padding:16px;font-size:9px;color:#999;border-top:1px solid #eee}
+  @media print{body{background:#fff;padding:0}.ticket{box-shadow:none;width:100%}}
+</style></head><body>
+<div class="ticket">
+  <div class="header">
+    <h1>KERALA STATE ROAD TRANSPORT CORPORATION</h1>
+    <p>PASSENGER STATUS CERTIFICATE</p>
+  </div>
+  <div class="body">
+    <div class="route">
+      <span class="city">${ticket.origin}</span>
+      <span class="arrow">→</span>
+      <span class="city">${ticket.destination}</span>
+    </div>
+    <div class="grid">
+      <div class="field"><label>Passenger Name</label><value>${ticket.passenger}</value></div>
+      <div class="field"><label>Phone Number</label><value>${ticket.phone || 'N/A'}</value></div>
+      <div class="field"><label>Bus Name</label><value>${ticket.busName}</value></div>
+      <div class="field"><label>Bus Number</label><value>${ticket.busNumber || 'KL-15-XXXX'}</value></div>
+      <div class="field"><label>Travel Date</label><value>${ticket.date}</value></div>
+      <div class="field"><label>Departure Time</label><value>${ticket.time}</value></div>
+      <div class="field"><label>Seats</label><value>${ticket.seats}</value></div>
+      <div class="field"><label>Amount Paid</label><value>₹${ticket.fare}</value></div>
+    </div>
+    <div class="qr-section">
+      <img src="${qrCodeUrl}" alt="QR Code" />
+      <div class="pnr">PNR: ${ticket.pnr}</div>
+    </div>
+    <div class="eco">🌱 Eco-Impact: +${ticket.co2Saved} kg CO₂ Saved!</div>
+  </div>
+  <div class="footer">
+    This is a digitally generated Passenger Status Certificate from KSRTC AI Connect.<br/>
+    Valid as official travel document when accompanied by a Government ID. Issued: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+  </div>
+</div>
+<script>setTimeout(()=>window.print(),500)<\/script>
+</body></html>`);
+                printWin.document.close();
               }}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: "2px" }}>
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
