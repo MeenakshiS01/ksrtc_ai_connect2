@@ -15,47 +15,47 @@
   ],
   "routes": [
     {
-      "src": "/api/track/(.*)",
+      "src": "^/api/track/(.*)$",
       "dest": "/api/track.js?pnr=$1"
     },
     {
-      "src": "/api/health",
+      "src": "^/api/health$",
       "dest": "/api/health.js"
     },
     {
-      "src": "/api/bookings",
+      "src": "^/api/bookings$",
       "dest": "/api/bookings.js"
     },
     {
-      "src": "/api/assistant",
+      "src": "^/api/assistant$",
       "dest": "/api/assistant.js"
     },
     {
-      "src": "/api/predict-eta",
+      "src": "^/api/predict-eta$",
       "dest": "/api/predict-eta.js"
     },
     {
-      "src": "/api/create-order",
+      "src": "^/api/create-order$",
       "dest": "/api/create-order.js"
     },
     {
-      "src": "/api/verify-payment",
+      "src": "^/api/verify-payment$",
       "dest": "/api/verify-payment.js"
     },
     {
-      "src": "/api/download-ticket",
+      "src": "^/api/download-ticket$",
       "dest": "/api/download-ticket.js"
     },
     {
-      "src": "/api/train-model",
+      "src": "^/api/train-model$",
       "dest": "/api/train-model.js"
     },
     {
-      "src": "/api/lost-found-report",
+      "src": "^/api/lost-found-report$",
       "dest": "/api/lost-found-report.js"
     },
     {
-      "src": "/((?!api/.*).*)",
+      "src": "^/((?!api/.*).*)$",
       "dest": "/index.html"
     }
   ]
