@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Home, Ticket, Navigation, Utensils, MoreHorizontal, Bell, ShieldAlert, Award, Volume2, Globe, Sun, Moon, MapPin, Bot, Car, GraduationCap, Package, QrCode, FileText } from "lucide-react";
 import { I18nProvider, useTranslation } from "./i18n";
+import { SpeedInsights } from "@vercel/speed-insights/react";
 
 // Component imports
 import JourneyPlanner from "./components/JourneyPlanner";
@@ -796,6 +797,7 @@ export default function App() {
   return (
     <I18nProvider>
       <AppContent />
+      <SpeedInsights />
     </I18nProvider>
   );
 }
