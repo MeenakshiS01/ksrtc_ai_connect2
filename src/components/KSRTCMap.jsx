@@ -173,7 +173,7 @@ export function SVGFallbackMap({
     { name: "Trivandrum", lat: 8.4831, lng: 76.9515, xOffset: 8, yOffset: 3 },
     { name: "Kollam", lat: 8.8932, lng: 76.6141, xOffset: 8, yOffset: 3 },
     { name: "Kottayam", lat: 9.5916, lng: 76.5222, xOffset: 8, yOffset: 3 },
-    { name: "Kochi", lat: 9.9816, lng: 76.2998, xOffset: -38, yOffset: -4 },
+    { name: "Ernakulam", lat: 9.9816, lng: 76.2998, xOffset: -38, yOffset: -4 },
     { name: "Thrissur", lat: 10.5276, lng: 76.2144, xOffset: 8, yOffset: -2 },
     { name: "Palakkad", lat: 10.7867, lng: 76.6547, xOffset: -48, yOffset: 3 },
     { name: "Kozhikode", lat: 11.2588, lng: 75.7804, xOffset: 8, yOffset: 3 },

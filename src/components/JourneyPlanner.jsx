@@ -178,11 +178,9 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
     };
 
     const handleLocationError = () => {
-      // Do not assume a default city when user denies or geolocation fails.
-      // Leave `userLocation` null so the UI shows a neutral state instead
-      // of always claiming "Kochi". Mark location status as denied/fallback.
-      setUserLocation(null);
-      setLocationStatus("denied");
+      // Automatically fallback to IP-based location if GPS is denied/fails
+      // so we can show the correct nearest depot instead of Kochi.
+      handleUseIP();
     };
 
     if (navigator.geolocation) {
@@ -221,9 +219,13 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
         setUserLocation(coords);
         loadNearby(coords);
         setLocationStatus('ready');
+      } else {
+        throw new Error("No IP coords");
       }
     } catch (e) {
       console.warn('IP lookup failed', e);
+      setUserLocation(null);
+      setLocationStatus("denied");
     }
   };
 
@@ -656,7 +658,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
       }
 
       // 2. Open Razorpay Checkout or mock payment for prototype
-      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID || 'rzp_test_mock_key';
+      const razorpayKey = order.razorpay_key_id || import.meta.env.VITE_RAZORPAY_KEY_ID || 'rzp_test_mock_key';
       const options = {
         key: razorpayKey,
         amount: order.amount,
@@ -759,11 +761,11 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
         }
       };
 
-      if (order.is_mock) {
-        console.log("Mock order detected. Bypassing Razorpay popup and simulating successful payment...");
+      if (order.is_mock || razorpayKey === 'rzp_test_mock_key') {
+        console.log("Mock order or mock key detected. Bypassing Razorpay popup and simulating successful payment...");
         setTimeout(() => {
           options.handler({
-            razorpay_order_id: order.id,
+            razorpay_order_id: order.id || "order_mock_123",
             razorpay_payment_id: `pay_mock_${Math.random().toString(36).substring(2, 11)}`,
             razorpay_signature: "mock_signature"
           });
@@ -1067,7 +1069,7 @@ export default function JourneyPlanner({ onBookTicket, activeTab, setActiveTab, 
                         {locationStatus === "detecting"
                           ? t("locating")
                           : locationStatus === "fallback"
-                            ? `${t("default_location")} (${lang === "ML" ? "കൊച്ചി" : "Kochi"})`
+                            ? `${t("default_location")} (${lang === "ML" ? "എറണാകുളം" : "Ernakulam"})`
                             : `${t("found")} (${lang === "ML" ? "ജിപിഎസ്" : "GPS"})`}
                       </div>
                     </div>

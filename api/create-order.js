@@ -61,7 +61,7 @@ export default async function handler(req, res) {
       }
 
       const order = await razorpay.orders.create(options);
-      res.status(200).json(order);
+      res.status(200).json({ ...order, razorpay_key_id: process.env.RAZORPAY_KEY_ID });
     } catch (razorpayError) {
       console.error("Razorpay error:", razorpayError.message);
       handleError(res, razorpayError, "Failed to create payment order", 503);

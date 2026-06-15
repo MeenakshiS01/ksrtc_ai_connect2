@@ -332,11 +332,6 @@ function AppContent() {
           paddingTop: "2px",
           borderTop: theme === 'dark' ? '0.5px solid rgba(255,255,255,0.05)' : '0.5px solid rgba(0,0,0,0.05)'
         }}>
-          <span className="header-clock-location" style={{ display: "inline" }}>
-            {activeBus && activeBus.origin
-              ? activeBus.origin.substring(0, 10).toUpperCase()
-              : userLocationName} ·{" "}
-          </span>
           {currentTime}
         </div>
       </header>

@@ -29,11 +29,7 @@ export default function DepotFinder() {
     };
 
     const handleLocationError = () => {
-      // Leave userLocation null and show the selector in the UI
-      setUserLocation(null);
-      setNearestDepots([]);
-      setLoading(false);
-      setLocationStatus('denied');
+      handleUseIP();
     };
 
     if (navigator.geolocation) {
@@ -72,9 +68,15 @@ export default function DepotFinder() {
         setUserLocation(coords);
         calculateNearest(coords);
         setLocationStatus('ready');
+      } else {
+        throw new Error("No IP coords");
       }
     } catch (e) {
       console.warn('IP lookup failed', e);
+      setUserLocation(null);
+      setNearestDepots([]);
+      setLoading(false);
+      setLocationStatus('denied');
     }
   };
 
